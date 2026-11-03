@@ -1,0 +1,148 @@
+"""Database connection and schema. Tables are created automatically on start."""
+
+import json
+import logging
+
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
+
+from app import config
+
+log = logging.getLogger("db")
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS sellers (
+    seller_id         text PRIMARY KEY,
+    status            text NOT NULL DEFAULT 'discovered',
+    discovered_at     timestamptz NOT NULL DEFAULT now(),
+    detailed_at       timestamptz,
+    processed_at      timestamptz,
+    updated_at        timestamptz NOT NULL DEFAULT now(),
+    attempts          int NOT NULL DEFAULT 0,
+    last_error        text,
+
+    seller_name       text,
+    business_name     text,
+    address           text,
+    city              text,
+    state             text,
+    zip               text,
+    phone             text,
+    email             text,
+    top_brand         text,
+    buy_box_pct       int,
+    ratings_lifetime  int,
+    ratings_365d      int,
+    rating_pct        int,
+    storefront_asins  int,
+    is_fba            boolean,
+    storefront_url    text,
+    products_url      text,
+
+    best_asin         text,
+    best_title        text,
+    best_brand        text,
+    best_category     text,
+    best_sales_rank   int,
+    best_monthly_sold int,
+    best_product_url  text,
+
+    hero_keyword      text,
+    competitor_1      text,
+    competitor_2      text,
+    seller_position   int,
+
+    seller_domain     text,
+    domain_status     text,
+    domain_by         text,
+    domain_at         timestamptz,
+    domain_skips      int NOT NULL DEFAULT 0,
+    reserved_by       text,
+    reserved_until    timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS sellers_status_idx       ON sellers (status);
+CREATE INDEX IF NOT EXISTS sellers_discovered_at_idx ON sellers (discovered_at);
+CREATE INDEX IF NOT EXISTS sellers_detailed_at_idx  ON sellers (detailed_at);
+CREATE INDEX IF NOT EXISTS sellers_processed_at_idx ON sellers (processed_at);
+CREATE INDEX IF NOT EXISTS sellers_domain_at_idx    ON sellers (domain_at);
+CREATE INDEX IF NOT EXISTS sellers_domain_queue_idx ON sellers (domain_status, status);
+
+CREATE TABLE IF NOT EXISTS keyword_cache (
+    keyword    text PRIMARY KEY,
+    results    jsonb NOT NULL,
+    fetched_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS pipeline_state (
+    key        text PRIMARY KEY,
+    value      jsonb NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+"""
+
+_pool = None
+
+
+def _normalize_url(url):
+    # Railway gives postgresql://; some tools give postgres://. psycopg takes both.
+    return url.strip()
+
+
+def pool():
+    global _pool
+    if _pool is None:
+        if not config.DATABASE_URL:
+            raise RuntimeError("DATABASE_URL is not set")
+        _pool = ConnectionPool(
+            _normalize_url(config.DATABASE_URL),
+            min_size=1,
+            max_size=6,
+            kwargs={"row_factory": dict_row, "autocommit": True},
+            open=True,
+        )
+    return _pool
+
+
+def init_schema():
+    with pool().connection() as conn:
+        conn.execute(SCHEMA)
+    log.info("Database schema ready")
+
+
+def query(sql, params=None):
+    with pool().connection() as conn:
+        return conn.execute(sql, params or ()).fetchall()
+
+
+def query_one(sql, params=None):
+    with pool().connection() as conn:
+        return conn.execute(sql, params or ()).fetchone()
+
+
+def execute(sql, params=None):
+    with pool().connection() as conn:
+        cur = conn.execute(sql, params or ())
+        return cur.rowcount
+
+
+def get_state(key, default=None):
+    row = query_one("SELECT value FROM pipeline_state WHERE key = %s", (key,))
+    return row["value"] if row else default
+
+
+def set_state(key, value):
+    execute(
+        """INSERT INTO pipeline_state (key, value, updated_at) VALUES (%s, %s, now())
+           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()""",
+        (key, Jsonb(value)),
+    )
+
+
+def jsonb(value):
+    return Jsonb(value)
+
+
+def dumps(value):
+    return json.dumps(value, default=str)

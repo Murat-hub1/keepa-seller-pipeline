@@ -1,0 +1,41 @@
+"""Entry point: starts the web page and the 24/7 worker in one process."""
+
+import logging
+import threading
+
+import uvicorn
+
+from app import config, db
+from app.hero import HeroKeyword
+from app.keepa import Keepa
+from app.web import STARTUP_ERRORS, app
+from app.worker import Worker
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("main")
+
+
+def start_worker():
+    missing = [n for n in ("KEEPA_API_KEY", "OPENAI_API_KEY", "DATABASE_URL") if not getattr(config, n)]
+    if missing:
+        msg = f"Missing Railway variable(s): {', '.join(missing)}. Add them in Railway -> Variables."
+        log.error(msg)
+        STARTUP_ERRORS.append(msg)
+        return
+    try:
+        db.init_schema()
+    except Exception as exc:
+        msg = f"Can't set up the database: {exc}"
+        log.error(msg)
+        STARTUP_ERRORS.append(msg)
+        return
+    keepa = Keepa(config.KEEPA_API_KEY, domain=config.KEEPA_DOMAIN)
+    worker = Worker(keepa, HeroKeyword(config.OPENAI_API_KEY, config.OPENAI_MODEL))
+    threading.Thread(target=worker.run_forever, daemon=True, name="worker").start()
+
+
+if __name__ == "__main__":
+    # Start the worker in the background so the web page is up immediately.
+    threading.Thread(target=start_worker, daemon=True, name="startup").start()
+    log.info("Web page on port %s", config.WEB_PORT)
+    uvicorn.run(app, host="0.0.0.0", port=config.WEB_PORT, log_level="warning")

@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lead Pipeline</title>
+<link id="favicon" rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f0f2f5; --border: #e2e5ea;
+  --text: #16191f; --muted: #5f6673; --accent: #2457d6; --accent-text: #ffffff;
+  --green: #1a7f45; --green-bg: #e7f6ed; --amber: #9a6200; --amber-bg: #fff4dc;
+  --red: #b42318; --red-bg: #fdecea; --shadow: 0 1px 2px rgba(16,24,40,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115; --surface: #171a20; --surface-2: #1f232b; --border: #2b303a;
+    --text: #e8eaee; --muted: #9aa2b1; --accent: #6d97ff; --accent-text: #0f1115;
+    --green: #4fd08a; --green-bg: #12291c; --amber: #f4b84a; --amber-bg: #2d2412;
+    --red: #ff7b6e; --red-bg: #321615; --shadow: none;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+a { color: var(--accent); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 60px; }
+header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+header h1 { font-size: 20px; margin: 0; flex: 1; }
+.tabs { display: flex; gap: 4px; background: var(--surface-2); padding: 4px; border-radius: 10px; }
+.tabs a { padding: 7px 14px; border-radius: 7px; text-decoration: none; color: var(--muted); font-weight: 600; }
+.tabs a.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; box-shadow: var(--shadow); }
+.banner { display: flex; align-items: flex-start; gap: 12px; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; border: 1px solid transparent; }
+.banner.green { background: var(--green-bg); color: var(--green); }
+.banner.amber { background: var(--amber-bg); color: var(--amber); }
+.banner.red { background: var(--red-bg); color: var(--red); }
+.banner .dot { width: 12px; height: 12px; border-radius: 50%; background: currentColor; margin-top: 5px; flex: none; }
+.banner .body { flex: 1; }
+.banner strong { display: block; font-size: 16px; }
+.banner ul { margin: 4px 0 0; padding-left: 18px; color: var(--text); }
+button, .btn { font: inherit; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  padding: 8px 14px; border-radius: 8px; cursor: pointer; text-decoration: none; display: inline-block; }
+button:hover, .btn:hover { background: var(--surface-2); }
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+button.primary:hover { filter: brightness(1.08); }
+button:disabled { opacity: .5; cursor: default; }
+.big { margin-bottom: 16px; }
+.big .num { font-size: 44px; font-weight: 700; letter-spacing: -1px; line-height: 1.1; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile .label { color: var(--muted); font-size: 13px; }
+.tile .value { font-size: 26px; font-weight: 700; margin-top: 2px; }
+.tile .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.bar { height: 6px; background: var(--surface-2); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+.bar > div { height: 100%; background: var(--accent); }
+h2 { font-size: 16px; margin: 0 0 10px; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--muted); font-weight: 600; font-size: 13px; }
+td.l, th.l { text-align: left; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.grid2 > *, .card { min-width: 0; }
+@media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } .big .num { font-size: 36px; } }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 14px; }
+.kv div:nth-child(odd) { color: var(--muted); }
+.downloads { display: flex; gap: 8px; flex-wrap: wrap; }
+.hidden { display: none !important; }
+
+/* Domain finder */
+.counters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.counter { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; min-width: 110px; }
+.counter b { display: block; font-size: 20px; }
+.counter span { color: var(--muted); font-size: 12px; }
+.seller-name { font-size: 22px; font-weight: 700; margin: 0 0 2px; }
+.seller-name a { color: var(--text); text-decoration: none; }
+.seller-name a:hover { text-decoration: underline; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 18px; margin: 14px 0; font-size: 14px; }
+.facts div span { display: block; color: var(--muted); font-size: 12px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.links .btn { font-size: 14px; padding: 6px 11px; }
+.links-label { color: var(--muted); font-size: 12px; margin-top: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.entry { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.entry input { flex: 1; min-width: 220px; font: inherit; font-size: 17px; padding: 10px 12px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.entry input:focus, .name-row input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.msg { min-height: 20px; margin-top: 8px; font-size: 14px; }
+.msg.err { color: var(--red); }
+.msg.ok { color: var(--green); }
+.name-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.name-row input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.last { margin-top: 14px; font-size: 14px; }
+kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Lead Pipeline</h1>
+    <nav class="tabs">
+      <a href="#dashboard" id="tab-dashboard">Dashboard</a>
+      <a href="#domains" id="tab-domains">Domain Finder</a>
+    </nav>
+  </header>
+
+  <!-- ============================== DASHBOARD ============================== -->
+  <section id="view-dashboard">
+    <div id="banner" class="banner amber">
+      <div class="dot"></div>
+      <div class="body"><strong id="banner-title">Loading…</strong><ul id="banner-list"></ul></div>
+      <button id="alerts-btn" type="button">Enable alerts</button>
+    </div>
+
+    <div class="card big">
+      <div class="muted">Total leads processed since start</div>
+      <div class="num" id="total">–</div>
+      <div class="muted small" id="total-sub"></div>
+    </div>
+
+    <div class="tiles">
+      <div class="card tile"><div class="label">Processed today</div><div class="value" id="t-today">–</div>
+        <div class="sub" id="t-today-sub"></div><div class="bar"><div id="t-today-bar" style="width:0"></div></div></div>
+      <div class="card tile"><div class="label">Last hour</div><div class="value" id="t-hour">–</div><div class="sub">leads processed</div></div>
+      <div class="card tile"><div class="label">Sellers found</div><div class="value" id="t-found">–</div><div class="sub" id="t-found-sub"></div></div>
+      <div class="card tile"><div class="label">With details</div><div class="value" id="t-details">–</div><div class="sub" id="t-details-sub"></div></div>
+      <div class="card tile"><div class="label">Domains found</div><div class="value" id="t-domains">–</div><div class="sub" id="t-domains-sub"></div></div>
+      <div class="card tile"><div class="label">Keepa tokens</div><div class="value" id="t-tokens">–</div><div class="sub" id="t-tokens-sub"></div></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h2>Last 15 days <span class="muted small">(UTC)</span></h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Day</th><th>Leads processed</th><th>Enriched</th><th>No products</th><th>Failed</th>
+          <th>Details fetched</th><th>Sellers discovered</th><th>Domains filled</th></tr></thead>
+        <tbody id="daily"></tbody>
+      </table></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>Latest enriched</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th class="l">Seller</th><th class="l">Hero keyword</th><th class="l">Competitor 1</th><th class="l">Competitor 2</th></tr></thead>
+          <tbody id="recent"></tbody>
+        </table></div>
+      </div>
+      <div class="card">
+        <h2>Worker</h2>
+        <div class="kv" id="worker-kv"></div>
+        <h2 style="margin-top:18px">Download data (CSV)</h2>
+        <div class="downloads">
+          <a class="btn" href="/export.csv?scope=enriched">Enriched</a>
+          <a class="btn" href="/export.csv?scope=domains">With domains</a>
+          <a class="btn" href="/export.csv?scope=details">All with details</a>
+          <a class="btn" href="/export.csv?scope=all">Everything</a>
+        </div>
+      </div>
+    </div>
+    <div class="muted small" id="updated"></div>
+  </section>
+
+  <!-- ============================ DOMAIN FINDER ============================ -->
+  <section id="view-domains" class="hidden">
+    <div class="card" id="name-card" style="margin-bottom:14px">
+      <div class="name-row">
+        <label for="name-input"><b>Your name</b></label>
+        <input id="name-input" placeholder="e.g. Ali" maxlength="60">
+        <button class="primary" id="name-save" type="button">Start</button>
+        <span class="muted small" id="name-current"></span>
+      </div>
+    </div>
+
+    <div id="finder" class="hidden">
+      <div class="counters">
+        <div class="counter"><b id="c-you">–</b><span>You today</span></div>
+        <div class="counter"><b id="c-team">–</b><span>Team today</span></div>
+        <div class="counter"><b id="c-found">–</b><span>Found</span></div>
+        <div class="counter"><b id="c-notfound">–</b><span>Not found</span></div>
+        <div class="counter"><b id="c-remaining">–</b><span>Remaining</span></div>
+      </div>
+
+      <div class="card" id="seller-card">
+        <div id="empty" class="hidden"><b>No sellers waiting right now.</b>
+          <div class="muted">New sellers appear as the worker fetches details. This page checks again every minute.</div></div>
+        <div id="seller">
+          <div class="muted small" id="s-editing" ></div>
+          <h2 class="seller-name"><a id="s-name" target="_blank" rel="noopener"></a></h2>
+          <div class="muted" id="s-business"></div>
+
+          <div class="facts">
+            <div><span>Brand</span><b id="s-brand"></b></div>
+            <div><span>Address</span><div id="s-address"></div></div>
+            <div><span>Phone</span><div id="s-phone"></div></div>
+            <div><span>Email (from Keepa)</span><div id="s-email"></div></div>
+            <div><span>Best product</span><div id="s-product"></div></div>
+            <div><span>Hero keyword</span><div id="s-keyword"></div></div>
+          </div>
+
+          <div class="links-label">Amazon</div>
+          <div class="links">
+            <a class="btn" id="l-store" target="_blank" rel="noopener">Seller storefront ↗</a>
+            <a class="btn" id="l-products" target="_blank" rel="noopener">All seller products ↗</a>
+            <a class="btn" id="l-best" target="_blank" rel="noopener">Best product ↗</a>
+          </div>
+          <div class="links-label">Search Google</div>
+          <div class="links">
+            <a class="btn" id="g-brand" target="_blank" rel="noopener">Brand official site ↗</a>
+            <a class="btn" id="g-business" target="_blank" rel="noopener">Business name ↗</a>
+            <a class="btn" id="g-phone" target="_blank" rel="noopener">Phone number ↗</a>
+          </div>
+
+          <form class="entry" id="domain-form" autocomplete="off">
+            <input id="domain-input" placeholder="Website, e.g. brand.com  (paste a full link if you like)">
+            <button class="primary" type="submit">Save <kbd>Enter</kbd></button>
+            <button type="button" id="notfound-btn">Not found <kbd>Shift+Enter</kbd></button>
+            <button type="button" id="skip-btn">Skip for now</button>
+          </form>
+          <div class="msg" id="msg"></div>
+        </div>
+        <div class="last muted" id="last"></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => (n === null || n === undefined) ? "–" : Number(n).toLocaleString();
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+// ------------------------------------------------------------------ tabs
+function showTab() {
+  const tab = location.hash === "#domains" ? "domains" : "dashboard";
+  $("view-dashboard").classList.toggle("hidden", tab !== "dashboard");
+  $("view-domains").classList.toggle("hidden", tab !== "domains");
+  $("tab-dashboard").classList.toggle("active", tab === "dashboard");
+  $("tab-domains").classList.toggle("active", tab === "domains");
+  if (tab === "domains") initFinder();
+}
+window.addEventListener("hashchange", showTab);
+
+// --------------------------------------------------------------- favicon
+function setFavicon(color) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="${color}"/></svg>`;
+  $("favicon").href = "data:image/svg+xml," + encodeURIComponent(svg);
+}
+
+// ------------------------------------------------------------- dashboard
+let lastHealth = null;
+const HEALTH = {
+  green: { title: "All systems running", color: "#1a9d55" },
+  amber: { title: "Running, with warnings", color: "#e0a100" },
+  red:   { title: "Problem: needs attention", color: "#d93025" },
+};
+
+function ago(seconds) {
+  if (seconds === null || seconds === undefined) return "never";
+  if (seconds < 90) return Math.round(seconds) + " s ago";
+  if (seconds < 5400) return Math.round(seconds / 60) + " min ago";
+  return Math.round(seconds / 3600) + " h ago";
+}
+
+async function loadStats() {
+  let d;
+  try {
+    const r = await fetch("/api/stats", { cache: "no-store" });
+    d = await r.json();
+  } catch (e) {
+    d = { health: "red", problems: ["Can't reach the server: " + e.message], warnings: [] };
+  }
+  const h = HEALTH[d.health] || HEALTH.red;
+  $("banner").className = "banner " + d.health;
+  $("banner-title").textContent = h.title;
+  const items = [...(d.problems || []), ...(d.warnings || [])];
+  if (!items.length && d.heartbeat) {
+    items.push(`Worker stage: ${d.heartbeat.stage || "?"}, last heartbeat ${ago(d.heartbeat_age)}`);
+  }
+  $("banner-list").innerHTML = items.map(i => `<li>${esc(i)}</li>`).join("");
+  setFavicon(h.color);
+  document.title = (d.health === "green" ? "● " : d.health === "amber" ? "▲ " : "✖ ") + "Lead Pipeline";
+  if (lastHealth && lastHealth !== d.health && d.health !== "green") notify(h.title, items.join("\n"));
+  lastHealth = d.health;
+  if (!d.totals) return;
+
+  const t = d.totals;
+  $("total").textContent = fmt(d.processed_total);
+  $("total-sub").textContent = `${fmt(t.enriched)} enriched · ${fmt(t.no_products)} had no products · ${fmt(t.failed)} failed`;
+  $("t-today").textContent = fmt(t.processed_today);
+  const pct = d.daily_target ? Math.min(100, Math.round(100 * t.processed_today / d.daily_target)) : 0;
+  $("t-today-sub").textContent = `${pct}% of ~${fmt(d.daily_target)}/day target`;
+  $("t-today-bar").style.width = pct + "%";
+  $("t-hour").textContent = fmt(t.processed_hour);
+  $("t-found").textContent = fmt(t.found);
+  const disc = d.discovery || {};
+  $("t-found-sub").textContent = disc.status === "running"
+    ? `discovery running, ${fmt(disc.groups_left)} groups left`
+    : disc.finished_at ? `discovery done ${new Date(disc.finished_at).toLocaleDateString()}` : "discovery not started";
+  $("t-details").textContent = fmt(t.with_details);
+  $("t-details-sub").textContent = `${fmt(t.queue_details)} waiting · ${fmt(t.queue_enrichment)} ready to enrich`;
+  $("t-domains").textContent = fmt(t.domains_found);
+  $("t-domains-sub").textContent = `${fmt(t.domains_not_found)} not found · ${fmt(t.domains_remaining)} to do`;
+  const hb = d.heartbeat || {};
+  $("t-tokens").textContent = fmt(hb.tokens_left);
+  $("t-tokens-sub").textContent = hb.waiting
+    ? `waiting ${hb.waiting.seconds}s for ${hb.waiting.tokens} · refill ${fmt(hb.refill_rate)}/min`
+    : `refill ${fmt(hb.refill_rate)}/min · near 0 = fully used`;
+
+  $("daily").innerHTML = (d.daily || []).map(r => {
+    const processed = r.enriched + r.no_products + r.failed;
+    return `<tr><td>${esc(r.day)}</td><td><b>${fmt(processed)}</b></td><td>${fmt(r.enriched)}</td><td>${fmt(r.no_products)}</td>
+      <td>${fmt(r.failed)}</td><td>${fmt(r.details)}</td><td>${fmt(r.discovered)}</td><td>${fmt(r.domains)}</td></tr>`;
+  }).join("");
+
+  $("recent").innerHTML = (d.recent || []).map(r => `<tr>
+      <td class="l"><a href="https://www.amazon.com/sp?seller=${encodeURIComponent(r.seller_id)}" target="_blank" rel="noopener">${esc(r.seller_name || r.seller_id)}</a></td>
+      <td class="l">${esc(r.hero_keyword)}</td><td class="l">${esc(r.competitor_1)}</td><td class="l">${esc(r.competitor_2)}</td></tr>`).join("")
+    || `<tr><td class="l muted" colspan="4">None yet</td></tr>`;
+
+  const spent = hb.spent || {};
+  const rows = [
+    ["Stage", hb.stage || "–"],
+    ["Last heartbeat", ago(d.heartbeat_age)],
+    ["Running since", hb.started_at ? new Date(hb.started_at).toLocaleString() : "–"],
+    ["Tokens used (this run)", `enrichment ${fmt(spent.enrichment)} · details ${fmt(spent.details)} · discovery ${fmt(spent.discovery)}`],
+    ["Last error", hb.last_error ? `${hb.last_error} (${new Date(hb.last_error_at).toLocaleString()})` : "none"],
+  ];
+  $("worker-kv").innerHTML = rows.map(([k, v]) => `<div>${esc(k)}</div><div>${esc(v)}</div>`).join("");
+  $("updated").textContent = "Updated " + new Date().toLocaleTimeString() + " · refreshes every 30 seconds";
+}
+
+function notify(title, body) {
+  try {
+    if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body });
+  } catch {}
+}
+$("alerts-btn").addEventListener("click", async () => {
+  if (!("Notification" in window)) { alert("This browser doesn't support notifications."); return; }
+  const p = await Notification.requestPermission();
+  $("alerts-btn").textContent = p === "granted" ? "Alerts on" : "Alerts blocked";
+});
+if ("Notification" in window && Notification.permission === "granted") $("alerts-btn").textContent = "Alerts on";
+
+// ---------------------------------------------------------- domain finder
+let me = store.get("finder-name") || "";
+let current = null;
+let editing = false;
+let finderStarted = false;
+let emptyTimer = null;
+
+function initFinder() {
+  $("name-input").value = me;
+  if (me && !finderStarted) startFinder();
+  if (!me) $("name-input").focus();
+}
+
+$("name-save").addEventListener("click", () => {
+  const v = $("name-input").value.trim();
+  if (!v) { $("name-input").focus(); return; }
+  if (current && me && v !== me) release(current.seller_id);
+  me = v; store.set("finder-name", v);
+  startFinder(true);
+});
+$("name-input").addEventListener("keydown", e => { if (e.key === "Enter") $("name-save").click(); });
+
+function startFinder(force) {
+  finderStarted = true;
+  $("name-current").textContent = `Signed in as ${me}`;
+  $("name-save").textContent = "Change";
+  $("finder").classList.remove("hidden");
+  if (force || !current) loadNext();
+}
+
+function setCounters(c) {
+  if (!c) return;
+  $("c-you").textContent = fmt(c.you_today);
+  $("c-team").textContent = fmt(c.team_today);
+  $("c-found").textContent = fmt(c.found);
+  $("c-notfound").textContent = fmt(c.not_found);
+  $("c-remaining").textContent = fmt(c.remaining);
+}
+
+function msg(text, kind) { $("msg").textContent = text || ""; $("msg").className = "msg " + (kind || ""); }
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  } : { cache: "no-store" });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || `Error ${r.status}`);
+  return data;
+}
+
+async function loadNext() {
+  clearTimeout(emptyTimer);
+  editing = false;
+  try {
+    const d = await api("/api/next?name=" + encodeURIComponent(me));
+    setCounters(d.counters);
+    showSeller(d.seller);
+  } catch (e) { msg(e.message, "err"); }
+}
+
+function link(el, url) {
+  if (url) { el.href = url; el.classList.remove("hidden"); } else { el.removeAttribute("href"); el.classList.add("hidden"); }
+}
+const google = (q) => q ? "https://www.google.com/search?q=" + encodeURIComponent(q) : null;
+
+function showSeller(s) {
+  current = s;
+  $("empty").classList.toggle("hidden", !!s);
+  $("seller").classList.toggle("hidden", !s);
+  if (!s) { emptyTimer = setTimeout(loadNext, 60000); return; }
+  $("s-editing").textContent = editing ? `Editing a saved seller (currently: ${s.domain_status === "found" ? s.seller_domain : s.domain_status || "empty"})` : "";
+  $("s-name").textContent = s.seller_name || s.seller_id;
+  $("s-name").href = s.storefront_url || `https://www.amazon.com/sp?seller=${s.seller_id}`;
+  $("s-business").textContent = [s.business_name, s.seller_id].filter(Boolean).join(" · ");
+  $("s-brand").textContent = s.top_brand || "–";
+  $("s-address").textContent = s.address || "–";
+  $("s-phone").textContent = s.phone || "–";
+  $("s-email").textContent = s.email || "–";
+  $("s-product").textContent = s.best_title ? s.best_title.slice(0, 120) : "–";
+  $("s-keyword").textContent = s.hero_keyword || "–";
+  link($("l-store"), s.storefront_url || `https://www.amazon.com/sp?seller=${s.seller_id}`);
+  link($("l-products"), s.products_url || `https://www.amazon.com/s?me=${s.seller_id}`);
+  link($("l-best"), s.best_product_url);
+  const brand = s.top_brand && s.top_brand.toLowerCase() !== "generic" ? s.top_brand : (s.best_brand || s.seller_name);
+  link($("g-brand"), google(brand ? `${brand} official site` : null));
+  link($("g-business"), google(s.business_name ? `"${s.business_name}"` : null));
+  link($("g-phone"), google(s.phone ? `"${s.phone}"` : null));
+  $("domain-input").value = editing && s.seller_domain ? s.seller_domain : "";
+  msg("");
+  $("domain-input").focus();
+}
+
+async function save(notFound) {
+  if (!current) return;
+  const domain = $("domain-input").value.trim();
+  if (!notFound && !domain) { msg("Type the website, or click Not found.", "err"); return; }
+  try {
+    const d = await api("/api/domain", { seller_id: current.seller_id, name: me, domain: notFound ? null : domain, not_found: notFound });
+    setCounters(d.counters);
+    const who = current.seller_name || current.seller_id;
+    const id = current.seller_id;
+    $("last").innerHTML = `Last saved: <b>${esc(who)}</b> → ${d.status === "found" ? esc(d.domain) : "not found"} · <a href="#domains" id="edit-last">Edit</a>`;
+    $("edit-last").addEventListener("click", (e) => { e.preventDefault(); editSeller(id); });
+    await loadNext();
+  } catch (e) { msg(e.message, "err"); }
+}
+
+async function editSeller(id) {
+  try {
+    if (current && !editing) await release(current.seller_id);
+    const d = await api("/api/seller/" + encodeURIComponent(id));
+    editing = true;
+    showSeller(d.seller);
+  } catch (e) { msg(e.message, "err"); }
+}
+
+async function release(id) { try { await api("/api/release", { seller_id: id, name: me }); } catch {} }
+
+$("domain-form").addEventListener("submit", (e) => { e.preventDefault(); save(false); });
+$("domain-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); save(true); }
+});
+$("notfound-btn").addEventListener("click", () => save(true));
+$("skip-btn").addEventListener("click", async () => {
+  if (!current) return;
+  if (editing) { loadNext(); return; }
+  try { const d = await api("/api/skip", { seller_id: current.seller_id, name: me }); setCounters(d.counters); } catch {}
+  loadNext();
+});
+
+// ------------------------------------------------------------------ start
+showTab();
+loadStats();
+setInterval(() => { if (!document.hidden || lastHealth !== null) loadStats(); }, 30000);
+</script>
+</body>
+</html>
