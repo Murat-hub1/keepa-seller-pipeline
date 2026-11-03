@@ -28,18 +28,27 @@ DATABASE_URL = _env("DATABASE_URL", "")
 # --- Marketplace ------------------------------------------------------------
 KEEPA_DOMAIN = _env("KEEPA_DOMAIN", 1)  # 1 = Amazon.com
 
-# --- Who we target (Keepa Seller Finder filters) ----------------------------
-BUY_BOX_MIN = _env("BUY_BOX_MIN", 90)          # Buy Box share >= 90%
-RATINGS_LIFETIME_MIN = _env("RATINGS_LIFETIME_MIN", 0)
-RATINGS_LIFETIME_MAX = _env("RATINGS_LIFETIME_MAX", 100)  # <= 100 lifetime ratings
+# --- Seller persona -----------------------------------------------------------
+# 1. Amazon.com sellers                  -> KEEPA_DOMAIN = 1
+# 2. US business address                 -> addressCountry = us
+# 3. A brand                             -> Buy Box >= 90%, and sellers whose Keepa
+#                                           brands are all "Generic" are skipped
+# 4. Buy Box share over 90%              -> buyBoxNewOwnershipRate_gte = 90
+# 5. Revenue $0-50k / month              -> no Keepa filter; covered by #6
+# 6. Up to 100 ratings in last 365 days  -> ratingCount365 0..100
+BUY_BOX_MIN = _env("BUY_BOX_MIN", 90)
+RATINGS_365_MIN = _env("RATINGS_365_MIN", 0)
+RATINGS_365_MAX = _env("RATINGS_365_MAX", 100)
+REQUIRE_BRAND = _env("REQUIRE_BRAND", True)
 
 SELLER_FILTERS = {
     "addressCountry": ["us"],
     "buyBoxNewOwnershipRate_gte": BUY_BOX_MIN,
     "activeOnly": True,
 }
-# The lifetime-ratings range is applied per discovery bucket (one query per
-# ratings value), so it is not part of SELLER_FILTERS.
+# The 365-day ratings range is applied per discovery group (one query per
+# ratings value, 0..100), so it is not part of SELLER_FILTERS.
+RATING_FIELD = "ratingCount365"
 
 # --- Discovery --------------------------------------------------------------
 DISCOVERY_PER_PAGE = _env("DISCOVERY_PER_PAGE", 500)
@@ -63,7 +72,7 @@ OPENAI_MODEL = _env("OPENAI_MODEL", "gpt-4.1-mini")
 # --- Web page ---------------------------------------------------------------
 WEB_PORT = _env("WEB_PORT", 8080)
 DOMAIN_RESERVE_MINUTES = _env("DOMAIN_RESERVE_MINUTES", 15)
-DAILY_TARGET = _env("DAILY_TARGET", 800)
+# No daily limit: the worker runs continuously, as fast as Keepa tokens refill.
 
 # --- Health thresholds --------------------------------------------------------
 HEARTBEAT_SECONDS = 30

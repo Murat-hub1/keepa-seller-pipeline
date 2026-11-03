@@ -35,6 +35,25 @@ def is_generic(value):
     return norm_brand(value) in GENERIC_BRANDS
 
 
+def filters_signature():
+    """Changes whenever the persona filters change, which restarts discovery."""
+    return db.dumps({
+        "filters": config.SELLER_FILTERS,
+        "field": config.RATING_FIELD,
+        "range": [config.RATINGS_365_MIN, config.RATINGS_365_MAX],
+        "domain": config.KEEPA_DOMAIN,
+    })
+
+
+def is_brand(s):
+    """Persona #3. Keepa has no brand flag: a seller counts as a brand unless every
+    brand Keepa lists for it is Generic/unbranded. No brand data -> benefit of the doubt."""
+    brands = [b.get("brand") for b in (s.get("sellerBrandStatistics") or []) if b and b.get("brand")]
+    if not brands:
+        return True
+    return any(not is_generic(b) for b in brands)
+
+
 # ---------------------------------------------------------------- parsing
 def parse_address(lines):
     lines = [str(x).strip() for x in (lines or []) if x and str(x).strip()]
@@ -257,6 +276,8 @@ class Worker:
         state = db.get_state("discovery")
         if not state:
             return True
+        if state.get("signature") != filters_signature():
+            return True  # filters changed: run discovery again now
         if state.get("status") == "running":
             return True
         finished = state.get("finished_at")
@@ -267,11 +288,12 @@ class Worker:
 
     def new_discovery_state(self, previous=None):
         buckets = [
-            {"f": {"ratingCountLifetime_gte": r, "ratingCountLifetime_lte": r}, "page": 0, "level": "rating"}
-            for r in range(config.RATINGS_LIFETIME_MIN, config.RATINGS_LIFETIME_MAX + 1)
+            {"f": {f"{config.RATING_FIELD}_gte": r, f"{config.RATING_FIELD}_lte": r}, "page": 0, "level": "rating"}
+            for r in range(config.RATINGS_365_MIN, config.RATINGS_365_MAX + 1)
         ]
         return {
             "status": "running",
+            "signature": filters_signature(),
             "started_at": dt.datetime.now(dt.timezone.utc).isoformat(),
             "finished_at": None,
             "buckets": buckets,
@@ -307,7 +329,7 @@ class Worker:
             return 0
         with db.pool().connection() as conn:
             cur = conn.execute(
-                """INSERT INTO sellers (seller_id, ratings_lifetime)
+                """INSERT INTO sellers (seller_id, ratings_365d)
                    SELECT unnest(%s::text[]), %s
                    ON CONFLICT (seller_id) DO NOTHING""",
                 (ids, rating_hint),
@@ -316,7 +338,7 @@ class Worker:
 
     def step_discovery(self):
         state = db.get_state("discovery")
-        if not state or state.get("status") != "running":
+        if not state or state.get("status") != "running" or state.get("signature") != filters_signature():
             state = self.new_discovery_state(state)
             log.info("Discovery started")
         if not state["buckets"]:
@@ -331,7 +353,7 @@ class Worker:
         per_page = config.DISCOVERY_PER_PAGE
         selection = dict(config.SELLER_FILTERS)
         selection.update(bucket["f"])
-        selection["sort"] = [["ratingCountLifetime", "desc"]]
+        selection["sort"] = [[config.RATING_FIELD, "desc"]]
         selection["perPage"] = per_page
         selection["page"] = bucket["page"]
         cost = 10 + math.ceil(per_page / 100)
@@ -366,7 +388,7 @@ class Worker:
                 db.set_state("discovery", state)
                 return spent
             state["verified"].append(kind)
-        rating = bucket["f"].get("ratingCountLifetime_gte")
+        rating = bucket["f"].get(f"{config.RATING_FIELD}_gte")
         new = self.save_discovered(ids, rating)
         state["found"] += len(ids)
         state["new"] += new
@@ -398,7 +420,7 @@ class Worker:
     def step_details(self):
         rows = db.query(
             """SELECT seller_id FROM sellers WHERE status = 'discovered'
-               ORDER BY ratings_lifetime DESC NULLS LAST, discovered_at
+               ORDER BY ratings_365d DESC NULLS LAST, discovered_at
                LIMIT %s""",
             (min(config.DETAILS_BATCH, 100),),
         )
@@ -407,7 +429,7 @@ class Worker:
             return 0
         data, spent = self.keepa.sellers(ids)
         sellers = data.get("sellers") or {}
-        done = missing = 0
+        done = missing = not_brand = 0
         for sid in ids:
             s = sellers.get(sid)
             if not s:
@@ -417,15 +439,21 @@ class Worker:
                 missing += 1
                 continue
             fields = parse_seller(sid, s)
+            status = "detailed"
+            if config.REQUIRE_BRAND and not is_brand(s):
+                status = "not_brand"  # persona #3: skip, saves ~24 enrichment tokens
+                not_brand += 1
             sets = ", ".join(f"{k} = %({k})s" for k in fields)
             fields["seller_id"] = sid
+            fields["new_status"] = status
             db.execute(
-                f"""UPDATE sellers SET {sets}, status = 'detailed', detailed_at = now(), updated_at = now()
+                f"""UPDATE sellers SET {sets}, status = %(new_status)s, detailed_at = now(), updated_at = now()
                     WHERE seller_id = %(seller_id)s""",
                 fields,
             )
             done += 1
-        log.info("Details: %s sellers saved, %s not found (%s tokens)", done, missing, spent)
+        log.info("Details: %s sellers saved (%s not a brand), %s not found (%s tokens)",
+                 done, not_brand, missing, spent)
         return spent
 
     # ------------------------------------------------------------ enrichment
@@ -540,8 +568,9 @@ class Worker:
 
 def _describe(f):
     parts = []
-    if "ratingCountLifetime_gte" in f:
-        parts.append(f"ratings={f['ratingCountLifetime_gte']}")
+    key = f"{config.RATING_FIELD}_gte"
+    if key in f:
+        parts.append(f"ratings365={f[key]}")
     if "buyBoxNewOwnershipRate_gte" in f and "buyBoxNewOwnershipRate_lte" in f:
         parts.append(f"buybox={f['buyBoxNewOwnershipRate_gte']}")
     if "trackedSince_gte" in f:

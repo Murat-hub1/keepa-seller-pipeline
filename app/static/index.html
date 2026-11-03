@@ -122,7 +122,7 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
 
     <div class="tiles">
       <div class="card tile"><div class="label">Processed today</div><div class="value" id="t-today">–</div>
-        <div class="sub" id="t-today-sub"></div><div class="bar"><div id="t-today-bar" style="width:0"></div></div></div>
+        <div class="sub" id="t-today-sub"></div></div>
       <div class="card tile"><div class="label">Last hour</div><div class="value" id="t-hour">–</div><div class="sub">leads processed</div></div>
       <div class="card tile"><div class="label">Sellers found</div><div class="value" id="t-found">–</div><div class="sub" id="t-found-sub"></div></div>
       <div class="card tile"><div class="label">With details</div><div class="value" id="t-details">–</div><div class="sub" id="t-details-sub"></div></div>
@@ -293,9 +293,7 @@ async function loadStats() {
   $("total").textContent = fmt(d.processed_total);
   $("total-sub").textContent = `${fmt(t.enriched)} enriched · ${fmt(t.no_products)} had no products · ${fmt(t.failed)} failed`;
   $("t-today").textContent = fmt(t.processed_today);
-  const pct = d.daily_target ? Math.min(100, Math.round(100 * t.processed_today / d.daily_target)) : 0;
-  $("t-today-sub").textContent = `${pct}% of ~${fmt(d.daily_target)}/day target`;
-  $("t-today-bar").style.width = pct + "%";
+  $("t-today-sub").textContent = `${fmt(t.enriched_hour)} enriched in the last hour · no daily limit`;
   $("t-hour").textContent = fmt(t.processed_hour);
   $("t-found").textContent = fmt(t.found);
   const disc = d.discovery || {};
@@ -303,7 +301,7 @@ async function loadStats() {
     ? `discovery running, ${fmt(disc.groups_left)} groups left`
     : disc.finished_at ? `discovery done ${new Date(disc.finished_at).toLocaleDateString()}` : "discovery not started";
   $("t-details").textContent = fmt(t.with_details);
-  $("t-details-sub").textContent = `${fmt(t.queue_details)} waiting · ${fmt(t.queue_enrichment)} ready to enrich`;
+  $("t-details-sub").textContent = `${fmt(t.queue_details)} waiting · ${fmt(t.queue_enrichment)} ready to enrich · ${fmt(t.not_brand)} not a brand`;
   $("t-domains").textContent = fmt(t.domains_found);
   $("t-domains-sub").textContent = `${fmt(t.domains_not_found)} not found · ${fmt(t.domains_remaining)} to do`;
   const hb = d.heartbeat || {};

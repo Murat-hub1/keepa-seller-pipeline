@@ -55,13 +55,14 @@ def stats():
                  count(*) FILTER (WHERE status = 'enriched')                    AS enriched,
                  count(*) FILTER (WHERE status = 'no_products')                 AS no_products,
                  count(*) FILTER (WHERE status = 'failed')                      AS failed,
+                 count(*) FILTER (WHERE status = 'not_brand')                   AS not_brand,
                  count(*) FILTER (WHERE processed_at >= date_trunc('day', now())) AS processed_today,
                  count(*) FILTER (WHERE processed_at >= now() - interval '1 hour') AS processed_hour,
                  count(*) FILTER (WHERE status = 'enriched' AND processed_at >= now() - interval '1 hour') AS enriched_hour,
                  count(*) FILTER (WHERE domain_status = 'found')                AS domains_found,
                  count(*) FILTER (WHERE domain_status = 'not_found')            AS domains_not_found,
                  count(*) FILTER (WHERE domain_status IS NULL AND detailed_at IS NOT NULL
-                                  AND status <> 'not_found')                    AS domains_remaining
+                                  AND status NOT IN ('not_found', 'not_brand'))                    AS domains_remaining
                FROM sellers"""
         )
         daily = db.query(
@@ -133,7 +134,6 @@ def stats():
         "db_ok": db_ok,
         "totals": totals,
         "processed_total": totals["enriched"] + totals["no_products"] + totals["failed"],
-        "daily_target": config.DAILY_TARGET,
         "daily": daily,
         "heartbeat": heartbeat,
         "heartbeat_age": hb_age,
@@ -184,7 +184,7 @@ def counters(name):
              count(*) FILTER (WHERE domain_status = 'found')                                AS found,
              count(*) FILTER (WHERE domain_status = 'not_found')                            AS not_found,
              count(*) FILTER (WHERE domain_status IS NULL AND detailed_at IS NOT NULL
-                              AND status <> 'not_found')                                    AS remaining
+                              AND status NOT IN ('not_found', 'not_brand'))                                    AS remaining
            FROM sellers""",
         (name,),
     )
@@ -208,10 +208,9 @@ def next_seller(name: str):
                     f"""UPDATE sellers SET reserved_by = %s, reserved_until = now() + make_interval(mins => %s)
                         WHERE seller_id = (
                           SELECT seller_id FROM sellers
-                          WHERE domain_status IS NULL AND detailed_at IS NOT NULL AND status <> 'not_found'
+                          WHERE domain_status IS NULL AND detailed_at IS NOT NULL AND status NOT IN ('not_found', 'not_brand')
                             AND (reserved_until IS NULL OR reserved_until < now())
-                          ORDER BY (status = 'enriched') DESC, domain_skips, ratings_365d DESC NULLS LAST,
-                                   ratings_lifetime DESC NULLS LAST, detailed_at
+                          ORDER BY (status = 'enriched') DESC, domain_skips, ratings_365d DESC NULLS LAST, detailed_at
                           LIMIT 1 FOR UPDATE SKIP LOCKED)
                         RETURNING {SELLER_CARD_FIELDS}""",
                     (name, minutes),
@@ -280,7 +279,7 @@ EXPORT_COLUMNS = [
 EXPORT_SCOPES = {
     "enriched": "status = 'enriched'",
     "domains": "domain_status = 'found'",
-    "details": "detailed_at IS NOT NULL",
+    "details": "detailed_at IS NOT NULL AND status <> 'not_brand'",
     "all": "TRUE",
 }
 

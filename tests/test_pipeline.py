@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import config, db  # noqa: E402
 from app.keepa import Keepa, KeepaError  # noqa: E402
-from app.worker import Worker, find_competitors, parse_address, parse_seller  # noqa: E402
+from app.worker import Worker, find_competitors, is_brand, parse_address, parse_seller  # noqa: E402
 from app import web  # noqa: E402
 
 
@@ -116,10 +116,10 @@ def test_competitors():
 
 
 def test_discovery_splits_big_groups(monkeypatch):
-    monkeypatch.setattr(config, "RATINGS_LIFETIME_MAX", 2)
+    monkeypatch.setattr(config, "RATINGS_365_MAX", 2)
 
     def groups(sel):
-        r = sel["ratingCountLifetime_gte"]
+        r = sel["ratingCount365_gte"]
         if r == 0:
             if "trackedSince_gte" in sel:
                 return 6000
@@ -145,7 +145,7 @@ def test_discovery_splits_big_groups(monkeypatch):
 
 
 def test_discovery_falls_back_when_split_rejected(monkeypatch):
-    monkeypatch.setattr(config, "RATINGS_LIFETIME_MAX", 0)
+    monkeypatch.setattr(config, "RATINGS_365_MAX", 0)
     monkeypatch.setattr(config, "BUY_BOX_MIN", 100)  # no buybox split possible -> tracked split
 
     k = FakeKeepa(lambda sel: 12000, reject_tracked=True)
@@ -161,11 +161,13 @@ def test_discovery_falls_back_when_split_rejected(monkeypatch):
 
 
 def test_details_and_enrichment_and_scheduler(monkeypatch):
-    monkeypatch.setattr(config, "RATINGS_LIFETIME_MAX", 0)
+    monkeypatch.setattr(config, "RATINGS_365_MAX", 0)
     k = FakeKeepa(lambda sel: 45)
     hero = FakeHero()
     w = Worker(k, hero)
-    db.set_state("discovery", {"status": "done", "finished_at": "2999-01-01T00:00:00+00:00", "buckets": []})
+    from app.worker import filters_signature
+    db.set_state("discovery", {"status": "done", "finished_at": "2999-01-01T00:00:00+00:00", "buckets": [],
+                               "signature": filters_signature()})
     w.save_discovered([f"A{i}" for i in range(10)] + ["Z-7"], 3)
 
     for _ in range(40):
@@ -247,7 +249,7 @@ def test_web_endpoints():
 
 
 def test_discovery_stops_when_split_filter_is_ignored(monkeypatch):
-    monkeypatch.setattr(config, "RATINGS_LIFETIME_MAX", 0)
+    monkeypatch.setattr(config, "RATINGS_365_MAX", 0)
     monkeypatch.setattr(config, "BUY_BOX_MIN", 100)
     k = FakeKeepa(lambda sel: 12000)  # accepts trackedSince but ignores it
     w = Worker(k, FakeHero())
@@ -258,3 +260,19 @@ def test_discovery_stops_when_split_filter_is_ignored(monkeypatch):
     state = db.get_state("discovery")
     assert state["status"] == "done" and "tracked" in state["unsupported"]
     assert len([c for c in k.calls if c[0] == "sellerquery"]) <= 22  # 20 pages + 1 probe + finish
+
+
+def test_brand_check_and_filter_change_restarts_discovery(monkeypatch):
+    assert is_brand({"sellerBrandStatistics": [{"brand": "Generic"}, {"brand": "Zed"}]})
+    assert not is_brand({"sellerBrandStatistics": [{"brand": "Generic"}, {"brand": "unbranded"}]})
+    assert is_brand({})  # no brand data: keep
+
+    monkeypatch.setattr(config, "RATINGS_365_MAX", 0)
+    k = FakeKeepa(lambda sel: 3)
+    w = Worker(k, FakeHero())
+    w.step_discovery(); w.step_discovery()
+    assert not w.discovery_due()
+    body = [c for c in k.calls if c[0] == "sellerquery"][0][2]
+    assert body["ratingCount365_lte"] == 0 and body["sort"] == [["ratingCount365", "desc"]]
+    monkeypatch.setitem(config.SELLER_FILTERS, "buyBoxNewOwnershipRate_gte", 85)
+    assert w.discovery_due()  # persona changed -> discovery runs again right away

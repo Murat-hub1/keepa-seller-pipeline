@@ -13,7 +13,7 @@ One process (`python main.py`) runs two things:
      → OpenAI writes a hero keyword → Keepa search → first 2 other brands in the
      top 20 = Competitor 1 and 2, plus the seller's own position.
    - **Seller details (20%)**: name, business, address, phone, email, brand, ratings.
-   - **Discovery (10%)**: Seller Finder, one query per lifetime-ratings value
+   - **Discovery (10%)**: Seller Finder, one query per 365-day ratings value
      (0–100). Groups over Keepa's 10,000-result cap are split by Buy Box % and
      then by tracking date. Runs again every 7 days.
    Before every Keepa call it waits only until enough tokens have refilled.
@@ -30,15 +30,29 @@ One process (`python main.py`) runs two things:
 | `DATABASE_URL` | reference: `${{Postgres.DATABASE_URL}}` |
 
 Optional: `OPENAI_MODEL` (default `gpt-4.1-mini`), `SHARE_ENRICHMENT`,
-`SHARE_DETAILS`, `SHARE_DISCOVERY`, `BUY_BOX_MIN` (90), `RATINGS_LIFETIME_MAX`
-(100), `DAILY_TARGET` (800). See `app/config.py` for all settings.
+`SHARE_DETAILS`, `SHARE_DISCOVERY`, `BUY_BOX_MIN` (90), `RATINGS_365_MAX`
+(100), `REQUIRE_BRAND` (true). See `app/config.py` for all settings.
+There is no daily limit: the worker runs as fast as Keepa tokens refill.
+
+## Seller persona
+
+| # | Persona | How it's applied |
+|---|---|---|
+| 1 | Amazon.com sellers | `KEEPA_DOMAIN=1` |
+| 2 | US business address | `addressCountry: ["us"]` |
+| 3 | A brand | Buy Box ≥ 90%, and sellers whose Keepa brands are all "Generic" are skipped (`not_brand`) |
+| 4 | Buy Box over 90% | `buyBoxNewOwnershipRate_gte: 90` |
+| 5 | Revenue $0–50k/month | No Keepa filter; covered by #6 |
+| 6 | Up to 100 ratings in the last 365 days | `ratingCount365` 0–100 |
+
+Changing any filter makes discovery run again automatically on the next start.
 
 Tables are created automatically on start.
 
 ## Tables
 
 - `sellers`: one row per seller. `status` is `discovered` → `detailed` →
-  `enriched` (or `no_products`, `failed`, `not_found`).
+  `enriched` (or `no_products`, `failed`, `not_found`, `not_brand`).
 - `keyword_cache`: saved Keepa search results per hero keyword.
 - `pipeline_state`: discovery progress and the worker heartbeat.
 
