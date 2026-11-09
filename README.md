@@ -17,7 +17,16 @@ One process (`python main.py`) runs two things:
      (0–100). Groups over Keepa's 10,000-result cap are split by Buy Box % and
      then by tracking date. Runs again every 7 days.
    Before every Keepa call it waits only until enough tokens have refilled.
-2. **Web page** at the Railway domain:
+2. **Website finder** (Serper, runs alongside, uses Serper credits not Keepa
+   tokens): searches `{brand} official website`, then the business name if no
+   verified site; scores each domain out of 100 (exact name 100, shop/get/try
+   affix 92, all words 85, near-spelling 78, acronym 70, contains 65, plus
+   evidence) and accepts 85+. Amazon, social, directories and site-builder
+   subdomains are never accepted. Each unique name is searched once (cached in
+   `serper_cache`). Verified sites fill `seller_domain` (domain_by
+   `Serper (auto)`) unless the team already answered. Starts with a 200-seller
+   test batch, then waits for **Run all** on the dashboard.
+3. **Web page** at the Railway domain:
    - `/` Dashboard: health, totals, daily table, CSV downloads
    - `/#domains` Domain Finder: one seller at a time for the team to add websites
 
@@ -28,10 +37,13 @@ One process (`python main.py`) runs two things:
 | `KEEPA_API_KEY` | Keepa key |
 | `OPENAI_API_KEY` | OpenAI key |
 | `DATABASE_URL` | reference: `${{Postgres.DATABASE_URL}}` |
+| `SERPER_API_KEY` | Serper key (any capitalisation, e.g. `serper_API_key`) |
 
 Optional: `OPENAI_MODEL` (default `gpt-4.1-mini`), `SHARE_ENRICHMENT`,
 `SHARE_DETAILS`, `SHARE_DISCOVERY`, `BUY_BOX_MIN` (90), `RATINGS_365_MAX`
-(100), `REQUIRE_BRAND` (true). See `app/config.py` for all settings.
+(100), `REQUIRE_BRAND` (true), `WEBSITE_MIN_SCORE` (85; 95 = exact domains only),
+`SERPER_COUNTRY` (us), `SERPER_PER_SECOND` (15), `SERPER_CONCURRENCY` (20),
+`WEBSITE_ALWAYS_BOTH` (false). See `app/config.py` for all settings.
 There is no daily limit: the worker runs as fast as Keepa tokens refill.
 
 ## Seller persona
@@ -72,5 +84,6 @@ from sellers where domain_status = 'found';
 - `app/worker.py`: the three stages and the token scheduler
 - `app/keepa.py`: Keepa client and token pacing
 - `app/hero.py`: hero keyword via OpenAI
+- `app/website.py`: website finder (Serper search, scoring, blocklist)
 - `app/web.py`, `app/static/index.html`: Dashboard and Domain Finder
 - `tests/`: tests with a fake Keepa (`TEST_DATABASE_URL=... pytest`)

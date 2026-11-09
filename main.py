@@ -8,6 +8,7 @@ import uvicorn
 from app import config, db
 from app.hero import HeroKeyword
 from app.keepa import Keepa
+from app.website import Serper, WebsiteFinder
 from app.web import STARTUP_ERRORS, app
 from app.worker import Worker
 
@@ -32,6 +33,14 @@ def start_worker():
     keepa = Keepa(config.KEEPA_API_KEY, domain=config.KEEPA_DOMAIN)
     worker = Worker(keepa, HeroKeyword(config.OPENAI_API_KEY, config.OPENAI_MODEL))
     threading.Thread(target=worker.run_forever, daemon=True, name="worker").start()
+
+    if config.SERPER_API_KEY:
+        serper = Serper(config.SERPER_API_KEY, country=config.SERPER_COUNTRY,
+                        concurrency=config.SERPER_CONCURRENCY, per_second=config.SERPER_PER_SECOND)
+        finder = WebsiteFinder(serper)
+        threading.Thread(target=finder.run_forever, daemon=True, name="websites").start()
+    else:
+        log.warning("SERPER_API_KEY not set: website finder is off")
 
 
 if __name__ == "__main__":

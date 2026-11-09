@@ -69,6 +69,17 @@ COMPETITOR_RESULTS = _env("COMPETITOR_RESULTS", 20)           # top N search res
 MAX_ATTEMPTS = _env("MAX_ATTEMPTS", 3)
 OPENAI_MODEL = _env("OPENAI_MODEL", "gpt-4.1-mini")
 
+# --- Website finder (Serper) ----------------------------------------------
+# The Railway variable may be named SERPER_API_KEY or serper_API_key (any case).
+SERPER_API_KEY = next((v for k, v in os.environ.items() if k.lower() == "serper_api_key" and v), "")
+SERPER_COUNTRY = _env("SERPER_COUNTRY", "us")           # Google results for one market
+SERPER_CONCURRENCY = _env("SERPER_CONCURRENCY", 20)      # parallel requests
+SERPER_PER_SECOND = _env("SERPER_PER_SECOND", 15)        # request rate cap
+WEBSITE_MIN_SCORE = _env("WEBSITE_MIN_SCORE", 85)        # 95 = exact domains only, 80 = looser
+WEBSITE_ALWAYS_BOTH = _env("WEBSITE_ALWAYS_BOTH", False) # search brand AND business up front (~2x credits)
+WEBSITE_BATCH = _env("WEBSITE_BATCH", 50)
+WEBSITE_TEST_SIZE = _env("WEBSITE_TEST_SIZE", 200)       # first run checks this many, then waits for "Run all"
+
 # --- Web page ---------------------------------------------------------------
 WEB_PORT = _env("WEB_PORT", 8080)
 DOMAIN_RESERVE_MINUTES = _env("DOMAIN_RESERVE_MINUTES", 15)

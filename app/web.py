@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Stre
 from pydantic import BaseModel
 
 from app import config, db
+from app import website
 
 STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="Lead Pipeline", docs_url=None, redoc_url=None, openapi_url=None)
@@ -23,7 +24,8 @@ SELLER_CARD_FIELDS = """seller_id, status, seller_name, business_name, address, 
     phone, email, top_brand, buy_box_pct, ratings_lifetime, ratings_365d, rating_pct,
     storefront_asins, is_fba, storefront_url, products_url, best_asin, best_title, best_brand,
     best_product_url, hero_keyword, competitor_1, competitor_2, seller_domain, domain_status,
-    domain_by, domain_at"""
+    domain_by, domain_at, website_status, website_domain, website_score, website_match_type,
+    website_matched_on, website_evidence"""
 
 
 @app.get("/")
@@ -60,6 +62,13 @@ def stats():
                  count(*) FILTER (WHERE processed_at >= now() - interval '1 hour') AS processed_hour,
                  count(*) FILTER (WHERE status = 'enriched' AND processed_at >= now() - interval '1 hour') AS enriched_hour,
                  count(*) FILTER (WHERE domain_status = 'found')                AS domains_found,
+                 count(*) FILTER (WHERE domain_status = 'found' AND domain_by = 'Serper (auto)') AS domains_auto,
+                 count(*) FILTER (WHERE website_status = 'found')               AS web_found,
+                 count(*) FILTER (WHERE website_status = 'no_match')            AS web_no_match,
+                 count(*) FILTER (WHERE website_status IN ('error', 'no_name')) AS web_error,
+                 count(*) FILTER (WHERE website_matched_on = 'Brand name' AND website_status = 'found') AS web_brand,
+                 count(*) FILTER (WHERE website_status IS NOT NULL
+                                  AND website_checked_at >= now() - interval '1 hour') AS web_hour,
                  count(*) FILTER (WHERE domain_status = 'not_found')            AS domains_not_found,
                  count(*) FILTER (WHERE domain_status IS NULL AND detailed_at IS NOT NULL
                                   AND status NOT IN ('not_found', 'not_brand'))                    AS domains_remaining
@@ -81,10 +90,14 @@ def stats():
                  (SELECT count(*) FROM sellers
                      WHERE discovered_at >= d.day AND discovered_at < d.day + interval '1 day') AS discovered,
                  (SELECT count(*) FROM sellers WHERE domain_status = 'found'
-                     AND domain_at >= d.day AND domain_at < d.day + interval '1 day') AS domains
+                     AND domain_at >= d.day AND domain_at < d.day + interval '1 day') AS domains,
+                 (SELECT count(*) FROM sellers WHERE website_status = 'found'
+                     AND website_checked_at >= d.day AND website_checked_at < d.day + interval '1 day') AS websites
                FROM days d ORDER BY d.day DESC"""
         )
         heartbeat = db.get_state("heartbeat") or {}
+        web_state = website.get_state()
+        web_remaining = db.query_one(f"SELECT count(*) AS n FROM sellers WHERE {website.eligible_sql()}")["n"]
         discovery = db.get_state("discovery") or {}
         recent = db.query(
             """SELECT seller_id, seller_name, hero_keyword, competitor_1, competitor_2, processed_at
@@ -116,6 +129,11 @@ def stats():
         if uptime > 3600:
             warnings.append("No leads processed in the last hour.")
 
+    if config.SERPER_API_KEY and web_state.get("last_error_at"):
+        age = (now - dt.datetime.fromisoformat(web_state["last_error_at"])).total_seconds()
+        if age < 15 * 60 or web_state.get("mode") == "paused":
+            warnings.append(f"Website finder: {web_state.get('last_error')}")
+
     health = "red" if problems else ("amber" if warnings else "green")
     disc = {
         "status": discovery.get("status"),
@@ -139,6 +157,18 @@ def stats():
         "heartbeat_age": hb_age,
         "discovery": disc,
         "recent": recent,
+        "websites": {
+            "enabled": bool(config.SERPER_API_KEY),
+            "mode": web_state["mode"],
+            "test_size": web_state["test_size"],
+            "test_checked": web_state["test_checked"],
+            "credits_used": web_state["credits_used"],
+            "last_error": web_state.get("last_error"),
+            "last_error_at": web_state.get("last_error_at"),
+            "remaining": web_remaining,
+            "min_score": config.WEBSITE_MIN_SCORE,
+            "country": config.SERPER_COUNTRY,
+        },
     }
 
 
@@ -210,7 +240,7 @@ def next_seller(name: str):
                           SELECT seller_id FROM sellers
                           WHERE domain_status IS NULL AND detailed_at IS NOT NULL AND status NOT IN ('not_found', 'not_brand')
                             AND (reserved_until IS NULL OR reserved_until < now())
-                          ORDER BY (status = 'enriched') DESC, domain_skips, ratings_365d DESC NULLS LAST, detailed_at
+                          ORDER BY (website_status IS NOT NULL) DESC, (status = 'enriched') DESC, domain_skips, ratings_365d DESC NULLS LAST, detailed_at
                           LIMIT 1 FOR UPDATE SKIP LOCKED)
                         RETURNING {SELLER_CARD_FIELDS}""",
                     (name, minutes),
@@ -273,12 +303,15 @@ EXPORT_COLUMNS = [
     "storefront_asins", "is_fba", "storefront_url", "products_url", "best_asin", "best_title",
     "best_brand", "best_category", "best_sales_rank", "best_monthly_sold", "best_product_url",
     "hero_keyword", "competitor_1", "competitor_2", "seller_position", "seller_domain",
-    "domain_status", "domain_by", "domain_at", "discovered_at", "detailed_at", "processed_at",
+    "domain_status", "domain_by", "domain_at", "website_status", "website_url", "website_domain",
+    "website_score", "website_match_type", "website_matched_on", "website_evidence",
+    "discovered_at", "detailed_at", "processed_at",
 ]
 
 EXPORT_SCOPES = {
     "enriched": "status = 'enriched'",
     "domains": "domain_status = 'found'",
+    "websites": "website_status = 'found'",
     "details": "detailed_at IS NOT NULL AND status <> 'not_brand'",
     "all": "TRUE",
 }
@@ -316,3 +349,25 @@ def export_csv(scope: str = "enriched"):
         rows(), media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="sellers-{scope}-{stamp}.csv"'},
     )
+
+
+# --------------------------------------------------------------- website finder
+class WebsiteControl(BaseModel):
+    action: str  # run | pause | test
+
+
+@app.post("/api/websites")
+def website_control(body: WebsiteControl):
+    if not config.SERPER_API_KEY:
+        raise HTTPException(400, "Add SERPER_API_KEY in Railway -> Variables first.")
+    state = website.get_state()
+    if body.action == "run":
+        state.update(mode="running", last_error=None, last_error_at=None)
+    elif body.action == "pause":
+        state["mode"] = "paused"
+    elif body.action == "test":
+        state.update(mode="test", test_checked=0, last_error=None, last_error_at=None)
+    else:
+        raise HTTPException(400, "action must be run, pause or test")
+    db.set_state("websites", state)
+    return {"ok": True, "mode": state["mode"]}

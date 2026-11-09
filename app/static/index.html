@@ -69,6 +69,17 @@ td.l, th.l { text-align: left; }
 .kv div:nth-child(odd) { color: var(--muted); }
 .downloads { display: flex; gap: 8px; flex-wrap: wrap; }
 .hidden { display: none !important; }
+.web-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.web-head h2 { margin: 0; flex: 1; }
+.pill { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+.pill.green { background: var(--green-bg); color: var(--green); }
+.pill.amber { background: var(--amber-bg); color: var(--amber); }
+.pill.red { background: var(--red-bg); color: var(--red); }
+.web-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 6px 0 12px; }
+.web-stats div span { display: block; color: var(--muted); font-size: 12px; }
+.web-stats div b { font-size: 20px; }
+.web-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.auto-box { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: 14px; }
 
 /* Domain finder */
 .counters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -130,11 +141,35 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
       <div class="card tile"><div class="label">Keepa tokens</div><div class="value" id="t-tokens">–</div><div class="sub" id="t-tokens-sub"></div></div>
     </div>
 
+    <div class="card" id="web-card" style="margin-bottom:16px">
+      <div class="web-head">
+        <h2>Website finder <span class="muted small">(Serper)</span></h2>
+        <span class="pill" id="web-pill">–</span>
+      </div>
+      <div class="muted small" id="web-desc"></div>
+      <div class="web-stats">
+        <div><span>Websites found</span><b id="w-found">–</b></div>
+        <div><span>Brand site</span><b id="w-brand">–</b></div>
+        <div><span>No verified match</span><b id="w-nomatch">–</b></div>
+        <div><span>Errors</span><b id="w-error">–</b></div>
+        <div><span>Waiting to check</span><b id="w-remaining">–</b></div>
+        <div><span>Checked last hour</span><b id="w-hour">–</b></div>
+        <div><span>Credits used</span><b id="w-credits">–</b></div>
+      </div>
+      <div class="web-actions">
+        <button class="primary" id="w-run" type="button">Run all</button>
+        <button id="w-pause" type="button">Pause</button>
+        <button id="w-test" type="button">Run a 200-seller test</button>
+        <a class="btn" href="/export.csv?scope=websites">Download websites (CSV)</a>
+        <span class="muted small" id="w-msg"></span>
+      </div>
+    </div>
+
     <div class="card" style="margin-bottom:16px">
       <h2>Last 15 days <span class="muted small">(UTC)</span></h2>
       <div class="table-wrap"><table>
         <thead><tr><th>Day</th><th>Leads processed</th><th>Enriched</th><th>No products</th><th>Failed</th>
-          <th>Details fetched</th><th>Sellers discovered</th><th>Domains filled</th></tr></thead>
+          <th>Details fetched</th><th>Sellers discovered</th><th>Domains filled</th><th>Websites auto-found</th></tr></thead>
         <tbody id="daily"></tbody>
       </table></div>
     </div>
@@ -154,6 +189,7 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
         <div class="downloads">
           <a class="btn" href="/export.csv?scope=enriched">Enriched</a>
           <a class="btn" href="/export.csv?scope=domains">With domains</a>
+          <a class="btn" href="/export.csv?scope=websites">Websites (Serper)</a>
           <a class="btn" href="/export.csv?scope=details">All with details</a>
           <a class="btn" href="/export.csv?scope=all">Everything</a>
         </div>
@@ -199,6 +235,7 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
             <div><span>Hero keyword</span><div id="s-keyword"></div></div>
           </div>
 
+          <div class="auto-box hidden" id="s-auto"></div>
           <div class="links-label">Amazon</div>
           <div class="links">
             <a class="btn" id="l-store" target="_blank" rel="noopener">Seller storefront ↗</a>
@@ -303,7 +340,8 @@ async function loadStats() {
   $("t-details").textContent = fmt(t.with_details);
   $("t-details-sub").textContent = `${fmt(t.queue_details)} waiting · ${fmt(t.queue_enrichment)} ready to enrich · ${fmt(t.not_brand)} not a brand`;
   $("t-domains").textContent = fmt(t.domains_found);
-  $("t-domains-sub").textContent = `${fmt(t.domains_not_found)} not found · ${fmt(t.domains_remaining)} to do`;
+  $("t-domains-sub").textContent = `${fmt(t.domains_auto)} auto (Serper) · ${fmt(t.domains_not_found)} not found · ${fmt(t.domains_remaining)} to do`;
+  renderWebsites(d.websites || {}, t);
   const hb = d.heartbeat || {};
   $("t-tokens").textContent = fmt(hb.tokens_left);
   $("t-tokens-sub").textContent = hb.waiting
@@ -313,7 +351,7 @@ async function loadStats() {
   $("daily").innerHTML = (d.daily || []).map(r => {
     const processed = r.enriched + r.no_products + r.failed;
     return `<tr><td>${esc(r.day)}</td><td><b>${fmt(processed)}</b></td><td>${fmt(r.enriched)}</td><td>${fmt(r.no_products)}</td>
-      <td>${fmt(r.failed)}</td><td>${fmt(r.details)}</td><td>${fmt(r.discovered)}</td><td>${fmt(r.domains)}</td></tr>`;
+      <td>${fmt(r.failed)}</td><td>${fmt(r.details)}</td><td>${fmt(r.discovered)}</td><td>${fmt(r.domains)}</td><td>${fmt(r.websites)}</td></tr>`;
   }).join("");
 
   $("recent").innerHTML = (d.recent || []).map(r => `<tr>
@@ -332,6 +370,52 @@ async function loadStats() {
   $("worker-kv").innerHTML = rows.map(([k, v]) => `<div>${esc(k)}</div><div>${esc(v)}</div>`).join("");
   $("updated").textContent = "Updated " + new Date().toLocaleTimeString() + " · refreshes every 30 seconds";
 }
+
+const WEB_MODES = {
+  running:   ["Running", "green", "Searching every seller with details, as fast as your Serper plan allows."],
+  test:      ["Test batch running", "amber", "Checking a first batch so you can spot-check results before spending credits on everyone."],
+  test_done: ["Test batch done", "amber", "Check the results (Download websites CSV), then click Run all."],
+  paused:    ["Paused", "red", "Click Run all to continue."],
+};
+function renderWebsites(w, t) {
+  if (!w.enabled) {
+    $("web-pill").textContent = "Off"; $("web-pill").className = "pill";
+    $("web-desc").textContent = "Add the variable SERPER_API_KEY in Railway to turn this on.";
+    ["w-run", "w-pause", "w-test"].forEach(id => $(id).disabled = true);
+  } else {
+    const [label, color, desc] = WEB_MODES[w.mode] || [w.mode, "", ""];
+    $("web-pill").textContent = label; $("web-pill").className = "pill " + color;
+    let text = desc;
+    if (w.mode === "test" || w.mode === "test_done") text += ` (${fmt(w.test_checked)} of ${fmt(w.test_size)} checked)`;
+    if (w.last_error && w.mode === "paused") text = "Stopped: " + w.last_error;
+    $("web-desc").textContent = `${text} · Accepts a website at score ${w.min_score}+ · Google ${String(w.country || "").toUpperCase()}`;
+    $("w-run").disabled = w.mode === "running";
+    $("w-pause").disabled = w.mode === "paused";
+    $("w-test").disabled = false;
+  }
+  $("w-found").textContent = fmt(t.web_found);
+  $("w-brand").textContent = fmt(t.web_brand);
+  $("w-nomatch").textContent = fmt(t.web_no_match);
+  $("w-error").textContent = fmt(t.web_error);
+  $("w-remaining").textContent = fmt(w.remaining);
+  $("w-hour").textContent = fmt(t.web_hour);
+  $("w-credits").textContent = fmt(w.credits_used);
+}
+async function webControl(action, confirmText) {
+  if (confirmText && !confirm(confirmText)) return;
+  $("w-msg").textContent = "Saving…";
+  try {
+    const r = await fetch("/api/websites", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || r.status);
+    $("w-msg").textContent = "";
+    loadStats();
+  } catch (e) { $("w-msg").textContent = "Couldn't change it: " + e.message; }
+}
+$("w-run").addEventListener("click", () => webControl("run",
+  "Search websites for all remaining sellers? This uses about 1 Serper credit per seller (up to 2 when the business name is also searched)."));
+$("w-pause").addEventListener("click", () => webControl("pause"));
+$("w-test").addEventListener("click", () => webControl("test", "Check the next 200 sellers, then pause?"));
 
 function notify(title, body) {
   try {
@@ -425,6 +509,17 @@ function showSeller(s) {
   $("s-email").textContent = s.email || "–";
   $("s-product").textContent = s.best_title ? s.best_title.slice(0, 120) : "–";
   $("s-keyword").textContent = s.hero_keyword || "–";
+  const auto = $("s-auto");
+  if (s.website_status === "no_match" && s.website_domain) {
+    auto.innerHTML = `Auto-search found no verified website. Best guess: <a href="https://${esc(s.website_domain)}" target="_blank" rel="noopener">${esc(s.website_domain)}</a> (score ${esc(s.website_score)}/100, ${esc(s.website_match_type)}). Check it before saving.`;
+    auto.classList.remove("hidden");
+  } else if (s.website_status === "no_match") {
+    auto.textContent = "Auto-search found no website for this seller.";
+    auto.classList.remove("hidden");
+  } else if (s.website_status === "found" && s.website_domain) {
+    auto.innerHTML = `Auto-search found <b>${esc(s.website_domain)}</b> (score ${esc(s.website_score)}/100, from ${esc(s.website_matched_on)}).`;
+    auto.classList.remove("hidden");
+  } else { auto.classList.add("hidden"); }
   link($("l-store"), s.storefront_url || `https://www.amazon.com/sp?seller=${s.seller_id}`);
   link($("l-products"), s.products_url || `https://www.amazon.com/s?me=${s.seller_id}`);
   link($("l-best"), s.best_product_url);
