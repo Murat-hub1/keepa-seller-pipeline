@@ -354,7 +354,7 @@ def export_csv(scope: str = "enriched"):
 
 # --------------------------------------------------------------- website finder
 class WebsiteControl(BaseModel):
-    action: str  # run | pause | test
+    action: str  # run | pause | test | rescore
 
 
 @app.post("/api/websites")
@@ -366,9 +366,29 @@ def website_control(body: WebsiteControl):
         state.update(mode="running", last_error=None, last_error_at=None)
     elif body.action == "pause":
         state["mode"] = "paused"
+    elif body.action == "rescore":
+        # Re-check already-searched sellers with the current rules, from the saved Serper
+        # results (no new credits, except a business-name search a row never needed before).
+        # Only what Serper itself wrote is cleared; the team's own answers are kept.
+        n = db.execute(
+            """UPDATE sellers SET
+                 seller_domain = CASE WHEN domain_by = 'Serper (auto)' THEN NULL ELSE seller_domain END,
+                 domain_status = CASE WHEN domain_by = 'Serper (auto)' THEN NULL ELSE domain_status END,
+                 domain_at     = CASE WHEN domain_by = 'Serper (auto)' THEN NULL ELSE domain_at END,
+                 domain_by     = CASE WHEN domain_by = 'Serper (auto)' THEN NULL ELSE domain_by END,
+                 website_status = NULL, website_url = NULL, website_domain = NULL, website_score = NULL,
+                 website_match_type = NULL, website_matched_on = NULL, website_evidence = NULL,
+                 website_checked_at = NULL, website_attempts = 0
+               WHERE website_status IS NOT NULL"""
+        )
+        if state["mode"] in ("paused", "test_done"):
+            state["mode"] = "running"
+        state.update(last_error=None, last_error_at=None)
+        db.set_state("websites", state)
+        return {"ok": True, "mode": state["mode"], "reset": n}
     elif body.action == "test":
         state.update(mode="test", test_checked=0, last_error=None, last_error_at=None)
     else:
-        raise HTTPException(400, "action must be run, pause or test")
+        raise HTTPException(400, "action must be run, pause, test or rescore")
     db.set_state("websites", state)
     return {"ok": True, "mode": state["mode"]}

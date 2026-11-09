@@ -184,3 +184,33 @@ def test_dashboard_endpoints(monkeypatch):
     assert client.post("/api/websites", json={"action": "pause"}).json()["mode"] == "paused"
     assert client.post("/api/websites", json={"action": "nope"}).status_code == 400
     assert "website_status" in client.get("/export.csv", params={"scope": "websites"}).text
+
+
+def test_spot_check_fixes():
+    # government sites never count
+    assert top("Riverside", [r("https://www.riversideca.gov/", "City of Riverside")]) is None
+    assert top("Riverside", [r("https://riverside.k12.ca.us"), r("https://www.riverside.edu", "Riverside")]) is None
+    # 3-letter names need the name in the title (or the knowledge panel)
+    assert not passes(top("abp", [r("https://abp.org/", "American Board of Pediatrics")]))
+    assert passes(top("qjz", [r("https://qjz.com/", "QJZ bearings - official site")]))
+    # the store name is checked too, at no extra credit
+    v, _ = pick("venty", "In Poor Taste LLC", [([r("https://ventyfan.com/", "Venty Fan")], None)], 85, "Venty Fan")
+    assert v["domain"] == "ventyfan.com" and v["matched_on"] == "Seller name"
+
+
+def test_rescore_uses_cache_and_keeps_team_answers(monkeypatch):
+    monkeypatch.setattr(config, "SERPER_API_KEY", "key")
+    add_seller("R1", "Venty Fan", "venty", "In Poor Taste LLC")
+    add_seller("R2", "Riverside USA", "riverside", None, domain_status="found")
+    db.execute("UPDATE sellers SET seller_domain = 'team.com', domain_by = 'Ali' WHERE seller_id = 'R2'")
+    finder, session = make_finder({"venty": [r("https://ventyfan.com/", "Venty Fan")],
+                                   "In Poor Taste LLC": [], "riverside": [r("https://www.riversideca.gov/")]})
+    finder.process(db.query("SELECT * FROM sellers"), 85)
+    n = len(session.queries)
+    client = TestClient(web.app)
+    assert client.post("/api/websites", json={"action": "rescore"}).json()["reset"] == 2
+    finder.process(db.query(f"SELECT * FROM sellers WHERE {website.eligible_sql()}"), 85)
+    assert len(session.queries) == n  # all from cache
+    rows = {x["seller_id"]: x for x in db.query("SELECT * FROM sellers")}
+    assert rows["R1"]["seller_domain"] == "ventyfan.com"
+    assert rows["R2"]["seller_domain"] == "team.com" and rows["R2"]["domain_by"] == "Ali"

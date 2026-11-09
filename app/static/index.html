@@ -160,6 +160,7 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
         <button class="primary" id="w-run" type="button">Run all</button>
         <button id="w-pause" type="button">Pause</button>
         <button id="w-test" type="button">Run a 200-seller test</button>
+        <button id="w-rescore" type="button" title="Re-check sellers already searched with the current rules, from saved results">Re-check with current rules</button>
         <a class="btn" href="/export.csv?scope=websites">Download websites (CSV)</a>
         <span class="muted small" id="w-msg"></span>
       </div>
@@ -382,7 +383,7 @@ function renderWebsites(w, t) {
     $("web-pill").textContent = "Off"; $("web-pill").className = "pill";
     const seen = (w.vars_seen || []).length ? ` The app sees these Serper variables, but they're empty: ${w.vars_seen.join(", ")}.` : " The app sees no Serper variable on this service.";
     $("web-desc").textContent = "Add the variable SERPER_API_KEY to this service in Railway, then redeploy." + seen;
-    ["w-run", "w-pause", "w-test"].forEach(id => $(id).disabled = true);
+    ["w-run", "w-pause", "w-test", "w-rescore"].forEach(id => $(id).disabled = true);
   } else {
     const [label, color, desc] = WEB_MODES[w.mode] || [w.mode, "", ""];
     $("web-pill").textContent = label; $("web-pill").className = "pill " + color;
@@ -416,6 +417,8 @@ async function webControl(action, confirmText) {
 $("w-run").addEventListener("click", () => webControl("run",
   "Search websites for all remaining sellers? This uses about 1 Serper credit per seller (up to 2 when the business name is also searched)."));
 $("w-pause").addEventListener("click", () => webControl("pause"));
+$("w-rescore").addEventListener("click", () => webControl("rescore",
+  "Re-check every seller already searched, using the saved search results? Websites your team entered are kept."));
 $("w-test").addEventListener("click", () => webControl("test", "Check the next 200 sellers, then pause?"));
 
 function notify(title, body) {

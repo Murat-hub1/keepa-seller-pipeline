@@ -111,6 +111,7 @@ SITE_BUILDER_SUFFIXES = (
     "linktr.ee", "beacons.ai", "start.page", "bio.link", "mailchimpsites.com", "hubspotpagebuilder.com",
     "sellfy.store", "gumroad.com", "etsy.com", "faire.com", "amazon.com",
 )
+NON_COMMERCIAL_TLDS = {"gov", "edu", "mil", "int"}
 APP_STORE_HOSTS = ("apps.apple.com", "play.google.com", "itunes.apple.com", "chrome.google.com",
                    "chromewebstore.google.com", "apps.microsoft.com")
 
@@ -218,6 +219,9 @@ def is_blocked(host, label, exact):
         return True
     if label in BLOCKED_LABELS and not exact:
         return True
+    # Government, school and military sites are never a seller's own website.
+    if host.split(".")[-1] in NON_COMMERCIAL_TLDS or any(f".{t}." in f".{host}" for t in NON_COMMERCIAL_TLDS):
+        return True
     return False
 
 
@@ -270,6 +274,10 @@ def score_results(name, other_name, results, knowledge):
             passes_rules = False
         if len(name_compact) < 3 and not (mtype == "exact" or kg):
             passes_rules = False
+        # 3-letter names (abp, qjz) are often someone else's acronym: an exact domain
+        # also needs the name in the page title or Google's knowledge panel.
+        if len(name_compact) == 3 and not (has_title or kg):
+            passes_rules = False
         cand = {
             "domain": domain,
             "score": score,
@@ -287,7 +295,7 @@ def score_results(name, other_name, results, knowledge):
     return sorted(best.values(), key=lambda c: (-c["ok"], -c["score"], -c["global"], c["rank"]))
 
 
-def pick(brand, business, searches, threshold):
+def pick(brand, business, searches, threshold, store=None):
     """Choose the website for one seller from the searches done so far.
 
     `searches` is a list of (results, knowledge) from the brand and/or business queries.
@@ -304,9 +312,12 @@ def pick(brand, business, searches, threshold):
         if kg and kg.get("title"):
             knowledge_by_name[clean_key(kg["title"])] = kg
     guess = None
-    for label, name, other in (("Brand name", brand, business), ("Business name", business, brand)):
-        if not name:
+    names = [("Brand name", brand, business), ("Seller name", store, business), ("Business name", business, brand)]
+    seen_keys = set()
+    for label, name, other in names:
+        if not name or clean_key(name) in seen_keys:
             continue
+        seen_keys.add(clean_key(name))
         kg = knowledge_by_name.get(clean_key(name))
         cands = score_results(name, other, results, kg)
         if cands:
@@ -448,13 +459,13 @@ class WebsiteFinder:
             business = row.get("business_name")
             if business and brand and clean_key(business) == clean_key(brand):
                 business = None
-            return (brand or "").strip() or None, (business or "").strip() or None
+            return (brand or "").strip() or None, (business or "").strip() or None, (row.get("seller_name") or "").strip() or None
 
         rows = [dict(r, _names=names(r)) for r in rows]
         # Pass 1: brand searches (or business, when a row has no brand).
         first = {}
         for r in rows:
-            brand, business = r["_names"]
+            brand, business, _store = r["_names"]
             q = brand or business
             if q:
                 first[r["seller_id"]] = q
@@ -464,7 +475,7 @@ class WebsiteFinder:
 
         outcome, need_business = {}, []
         for r in rows:
-            brand, business = r["_names"]
+            brand, business, store = r["_names"]
             q = first.get(r["seller_id"])
             if not q:
                 outcome[r["seller_id"]] = ("no_name", None, None)
@@ -475,7 +486,7 @@ class WebsiteFinder:
             searches = [_as_search(results[clean_key(q)])]
             if config.WEBSITE_ALWAYS_BOTH and business and clean_key(business) in results:
                 searches.append(_as_search(results[clean_key(business)]))
-            verified, guess = pick(brand, business, searches, threshold)
+            verified, guess = pick(brand, business, searches, threshold, store)
             if verified:
                 outcome[r["seller_id"]] = ("found", verified, None)
             elif business and q != business and not config.WEBSITE_ALWAYS_BOTH:
@@ -487,11 +498,11 @@ class WebsiteFinder:
         if need_business:
             more = self.fetch({r["_names"][1] for r, _, _ in need_business})
             for r, searches, guess in need_business:
-                brand, business = r["_names"]
+                brand, business, store = r["_names"]
                 if clean_key(business) not in more:
                     outcome[r["seller_id"]] = ("error", None, guess)
                     continue
-                verified, guess2 = pick(brand, business, searches + [_as_search(more[clean_key(business)])], threshold)
+                verified, guess2 = pick(brand, business, searches + [_as_search(more[clean_key(business)])], threshold, store)
                 best_guess = guess2 if (guess2 and (not guess or guess2["score"] > guess["score"])) else guess
                 outcome[r["seller_id"]] = ("found", verified, None) if verified else ("no_match", None, best_guess)
 
