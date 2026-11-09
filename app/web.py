@@ -159,6 +159,7 @@ def stats():
         "recent": recent,
         "websites": {
             "enabled": bool(config.SERPER_API_KEY),
+            "vars_seen": config.SERPER_VARS_SEEN,
             "mode": web_state["mode"],
             "test_size": web_state["test_size"],
             "test_checked": web_state["test_checked"],

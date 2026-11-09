@@ -71,7 +71,24 @@ OPENAI_MODEL = _env("OPENAI_MODEL", "gpt-4.1-mini")
 
 # --- Website finder (Serper) ----------------------------------------------
 # The Railway variable may be named SERPER_API_KEY or serper_API_key (any case).
-SERPER_API_KEY = next((v for k, v in os.environ.items() if k.lower() == "serper_api_key" and v), "")
+def _find_serper_key():
+    """Accept SERPER_API_KEY, serper_API_key, "SERPER_API_KEY " (stray space), SERPER_KEY, ..."""
+    exact, loose = None, None
+    for name, value in os.environ.items():
+        norm = "".join(ch for ch in name.upper() if ch.isalnum())
+        value = (value or "").strip().strip('"').strip("'")
+        if not value:
+            continue
+        if norm == "SERPERAPIKEY":
+            exact = value
+        elif "SERPER" in norm and "KEY" in norm:
+            loose = loose or value
+    return exact or loose or ""
+
+
+SERPER_API_KEY = _find_serper_key()
+# Names only (never values) of variables that look Serper-related, shown on the dashboard
+SERPER_VARS_SEEN = sorted(k for k in os.environ if "SERPER" in k.upper())
 SERPER_COUNTRY = _env("SERPER_COUNTRY", "us")           # Google results for one market
 SERPER_CONCURRENCY = _env("SERPER_CONCURRENCY", 20)      # parallel requests
 SERPER_PER_SECOND = _env("SERPER_PER_SECOND", 15)        # request rate cap

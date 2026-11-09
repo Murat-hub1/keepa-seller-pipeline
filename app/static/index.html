@@ -380,7 +380,8 @@ const WEB_MODES = {
 function renderWebsites(w, t) {
   if (!w.enabled) {
     $("web-pill").textContent = "Off"; $("web-pill").className = "pill";
-    $("web-desc").textContent = "Add the variable SERPER_API_KEY in Railway to turn this on.";
+    const seen = (w.vars_seen || []).length ? ` The app sees these Serper variables, but they're empty: ${w.vars_seen.join(", ")}.` : " The app sees no Serper variable on this service.";
+    $("web-desc").textContent = "Add the variable SERPER_API_KEY to this service in Railway, then redeploy." + seen;
     ["w-run", "w-pause", "w-test"].forEach(id => $(id).disabled = true);
   } else {
     const [label, color, desc] = WEB_MODES[w.mode] || [w.mode, "", ""];
