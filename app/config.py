@@ -61,7 +61,11 @@ SHARE_DETAILS = _env("SHARE_DETAILS", 20)
 SHARE_DISCOVERY = _env("SHARE_DISCOVERY", 10)
 
 # --- Seller details ---------------------------------------------------------
-DETAILS_BATCH = _env("DETAILS_BATCH", 20)   # sellers per request (max 100)
+DETAILS_BATCH = _env("DETAILS_BATCH", 0)   # sellers per request (max 100); 0 = auto from Keepa plan
+
+# --- Parallel lanes ---------------------------------------------------------
+# 0 = auto: one lane per ~20 Keepa tokens/min (1 lane at 20/min, 3 at 60/min, 13 at 250/min).
+WORKER_THREADS = _env("WORKER_THREADS", 0)
 
 # --- Enrichment -------------------------------------------------------------
 BEST_PRODUCT_CANDIDATES = _env("BEST_PRODUCT_CANDIDATES", 3)  # top ASINs looked up

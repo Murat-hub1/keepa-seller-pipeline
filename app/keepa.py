@@ -38,11 +38,16 @@ class Keepa:
         self.status_at = 0.0
         self.waiting_for = None   # (tokens, seconds) while sleeping, for the dashboard
         self.stop_event = threading.Event()
+        self._lock = threading.RLock()
 
     # ---------------------------------------------------------------- pacing
     def _update_status(self, data):
         if not isinstance(data, dict):
             return
+        with self._lock:
+            self._apply_status(data)
+
+    def _apply_status(self, data):
         if "tokensLeft" in data:
             self.tokens_left = data["tokensLeft"]
             self.status_at = self._clock()
@@ -88,10 +93,13 @@ class Keepa:
         if self.tokens_left is None:
             self.refresh_status()
         while True:
-            wait = self.seconds_until(cost)
-            if wait <= 0:
-                self.waiting_for = None
-                return
+            with self._lock:
+                wait = self.seconds_until(cost)
+                if wait <= 0:
+                    # Reserve the tokens now so parallel lanes don't all spend the same ones.
+                    self.tokens_left -= cost   # refill clock stays as Keepa reported it
+                    self.waiting_for = None
+                    return
             self.waiting_for = (cost, round(wait))
             log.info("Waiting %ds for %d tokens (have ~%s)", wait, cost, self.available())
             self._sleep(min(wait, 65))

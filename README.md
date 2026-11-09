@@ -17,6 +17,8 @@ One process (`python main.py`) runs two things:
      (0–100). Groups over Keepa's 10,000-result cap are split by Buy Box % and
      then by tracking date. Runs again every 7 days.
    Before every Keepa call it waits only until enough tokens have refilled.
+   Sellers are processed in parallel lanes, one per ~20 Keepa tokens/min
+   (auto; override with `WORKER_THREADS`), so a bigger Keepa plan is used fully.
 2. **Website finder** (Serper, runs alongside, uses Serper credits not Keepa
    tokens): searches `{brand} official website`, then the business name if no
    verified site; scores each domain out of 100 (exact name 100, shop/get/try

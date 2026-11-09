@@ -276,3 +276,42 @@ def test_brand_check_and_filter_change_restarts_discovery(monkeypatch):
     assert body["ratingCount365_lte"] == 0 and body["sort"] == [["ratingCount365", "desc"]]
     monkeypatch.setitem(config.SELLER_FILTERS, "buyBoxNewOwnershipRate_gte", 85)
     assert w.discovery_due()  # persona changed -> discovery runs again right away
+
+
+def test_parallel_lanes_process_each_seller_once(monkeypatch):
+    import threading
+    import time as _time
+    from app.worker import filters_signature
+
+    monkeypatch.setattr(config, "WORKER_THREADS", 4)
+    k = FakeKeepa(lambda sel: 0)
+    k._lock_balance = threading.Lock()
+    hero = FakeHero()
+    w = Worker(k, hero)
+    db.set_state("discovery", {"status": "done", "finished_at": "2999-01-01T00:00:00+00:00", "buckets": [],
+                               "signature": filters_signature()})
+    w.save_discovered([f"P{i}" for i in range(60)], 2)
+    db.execute("INSERT INTO sellers (seller_id, status) VALUES ('STUCK', 'enriching')")  # left by a restart
+
+    t = threading.Thread(target=w.run_forever, daemon=True)
+    t.start()
+    deadline = _time.time() + 30
+    while _time.time() < deadline:
+        left = db.query_one("SELECT count(*) AS n FROM sellers WHERE status IN ('discovered','detailed','enriching')")["n"]
+        if left == 0:
+            break
+        _time.sleep(0.2)
+    w.stop_event.set()
+    t.join(10)
+    assert w.lanes == 4
+    rows = {r["status"]: r["n"] for r in db.query("SELECT status, count(*) AS n FROM sellers GROUP BY status")}
+    assert rows.get("enriched", 0) + rows.get("failed", 0) == 61, rows   # STUCK was re-queued
+    finders = [c for c in k.calls if c[0] == "query"]
+    claimed = [c[1]["selection"] for c in finders]
+    assert len(claimed) == len(set(claimed)) == 61  # every seller enriched exactly once
+
+
+def test_auto_lanes():
+    from app.worker import auto_lanes, details_batch
+    assert [auto_lanes(r) for r in (20, 60, 250, 1000)] == [1, 3, 13, 32]
+    assert details_batch(20) == 20 and details_batch(250) == 100

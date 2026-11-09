@@ -363,6 +363,7 @@ async function loadStats() {
   const spent = hb.spent || {};
   const rows = [
     ["Stage", hb.stage || "–"],
+    ["Parallel lanes", hb.lanes ? `${hb.lanes} (auto from ${fmt(hb.refill_rate)} Keepa tokens/min)` : "–"],
     ["Last heartbeat", ago(d.heartbeat_age)],
     ["Running since", hb.started_at ? new Date(hb.started_at).toLocaleString() : "–"],
     ["Tokens used (this run)", `enrichment ${fmt(spent.enrichment)} · details ${fmt(spent.details)} · discovery ${fmt(spent.discovery)}`],

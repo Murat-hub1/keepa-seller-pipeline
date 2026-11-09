@@ -35,6 +35,18 @@ def is_generic(value):
     return norm_brand(value) in GENERIC_BRANDS
 
 
+def auto_lanes(refill_rate):
+    """One lane per ~20 tokens/min: each enrichment takes a few seconds of API calls,
+    so a bigger Keepa plan needs more sellers in flight to use every token."""
+    return max(1, min(32, math.ceil((refill_rate or 20) / 20)))
+
+
+def details_batch(refill_rate):
+    if config.DETAILS_BATCH:
+        return max(1, min(config.DETAILS_BATCH, 100))
+    return max(20, min(100, refill_rate or 20))
+
+
 def filters_signature():
     """Changes whenever the persona filters change, which restarts discovery."""
     return db.dumps({
@@ -190,6 +202,11 @@ class Worker:
         }
         self.stop_event = threading.Event()
         self.keepa.stop_event = self.stop_event
+        self._lock = threading.Lock()
+        self.busy = {}          # lane name -> stage it is running
+        self.lanes = 1
+        # Discovery and details each run in one lane at a time; enrichment runs in all lanes.
+        self.exclusive = {"discovery", "details"}
 
     # ------------------------------------------------------------ helpers
     def _record_error(self, message):
@@ -200,7 +217,8 @@ class Worker:
         waiting = self.keepa.waiting_for
         db.set_state("heartbeat", {
             "at": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "stage": self.stage,
+            "stage": self.stage_summary(),
+            "lanes": self.lanes,
             "started_at": self.started_at.isoformat(),
             "tokens_left": self.keepa.available(),
             "refill_rate": self.keepa.refill_rate,
@@ -209,6 +227,14 @@ class Worker:
             "last_error_at": self.last_error_at.isoformat() if self.last_error_at else None,
             "spent": {k: round(v) for k, v in self.spent.items()},
         })
+
+    def stage_summary(self):
+        with self._lock:
+            stages = list(self.busy.values())
+        if not stages:
+            return self.stage
+        counts = {s: stages.count(s) for s in dict.fromkeys(stages)}
+        return ", ".join(f"{s} x{n}" if n > 1 else s for s, n in counts.items())
 
     def heartbeat_loop(self):
         while not self.stop_event.is_set():
@@ -232,7 +258,9 @@ class Worker:
         return work
 
     def pick_stage(self, work):
-        active = [s for s in self.STAGES if work.get(s) and self.shares[s] > 0]
+        busy = set(self.busy.values())
+        active = [s for s in self.STAGES if work.get(s) and self.shares[s] > 0
+                  and not (s in self.exclusive and s in busy)]
         if not active:
             return None
         ratios = {s: self.spent[s] / self.shares[s] for s in active}
@@ -252,24 +280,47 @@ class Worker:
         except Exception as exc:
             log.error("Keepa check failed: %s", exc)
             self._record_error(f"Keepa check failed: {exc}")
+        # Sellers left half-done by a restart go back in the queue.
+        n = db.execute("UPDATE sellers SET status = 'detailed' WHERE status = 'enriching'")
+        if n:
+            log.info("Re-queued %s sellers that were mid-enrichment", n)
+        self.lanes = config.WORKER_THREADS or auto_lanes(self.keepa.refill_rate)
+        log.info("Running %s parallel lane(s) for %s Keepa tokens/min", self.lanes, self.keepa.refill_rate)
+        threads = [threading.Thread(target=self.lane, args=(f"lane-{i + 1}",), daemon=True, name=f"lane-{i + 1}")
+                   for i in range(self.lanes)]
+        for t in threads:
+            t.start()
+            time.sleep(0.2)
+        for t in threads:
+            t.join()
+        log.info("Worker stopped")
+
+    def lane(self, name):
         while not self.stop_event.is_set():
+            stage = None
             try:
                 work = self.has_work()
-                stage = self.pick_stage(work)
+                with self._lock:
+                    stage = self.pick_stage(work)
+                    if stage is not None:
+                        self.busy[name] = stage
                 if stage is None:
                     self.stage = "idle"
-                    self.stop_event.wait(60)
+                    self.stop_event.wait(30)
                     continue
                 self.stage = stage
                 spent = getattr(self, f"step_{stage}")()
-                self.spent[stage] += spent or 0
+                with self._lock:
+                    self.spent[stage] += spent or 0
             except KeyboardInterrupt:
                 break
             except Exception as exc:
                 log.error("Step failed: %s\n%s", exc, traceback.format_exc())
-                self._record_error(f"{self.stage}: {exc}")
+                self._record_error(f"{stage or self.stage}: {exc}")
                 self.stop_event.wait(15)
-        log.info("Worker stopped")
+            finally:
+                with self._lock:
+                    self.busy.pop(name, None)
 
     # ------------------------------------------------------------ discovery
     def discovery_due(self):
@@ -422,7 +473,7 @@ class Worker:
             """SELECT seller_id FROM sellers WHERE status = 'discovered'
                ORDER BY ratings_365d DESC NULLS LAST, discovered_at
                LIMIT %s""",
-            (min(config.DETAILS_BATCH, 100),),
+            (details_batch(self.keepa.refill_rate),),
         )
         ids = [r["seller_id"] for r in rows]
         if not ids:
@@ -458,10 +509,14 @@ class Worker:
 
     # ------------------------------------------------------------ enrichment
     def next_for_enrichment(self):
+        # Claim one seller so parallel lanes never work on the same one.
         return db.query_one(
-            """SELECT * FROM sellers WHERE status = 'detailed'
-               ORDER BY ratings_365d DESC NULLS LAST, ratings_lifetime DESC NULLS LAST, detailed_at
-               LIMIT 1"""
+            """UPDATE sellers SET status = 'enriching', updated_at = now()
+               WHERE seller_id = (
+                 SELECT seller_id FROM sellers WHERE status = 'detailed'
+                 ORDER BY ratings_365d DESC NULLS LAST, ratings_lifetime DESC NULLS LAST, detailed_at
+                 LIMIT 1 FOR UPDATE SKIP LOCKED)
+               RETURNING *"""
         )
 
     def step_enrichment(self):
@@ -473,6 +528,7 @@ class Worker:
         try:
             result, spent_total = self.enrich(row)
         except KeyboardInterrupt:
+            db.execute("UPDATE sellers SET status = 'detailed' WHERE seller_id = %s", (sid,))
             raise
         except Exception as exc:
             spent_total = getattr(exc, "spent", 0)

@@ -117,7 +117,7 @@ def pool():
         _pool = ConnectionPool(
             _normalize_url(config.DATABASE_URL),
             min_size=1,
-            max_size=6,
+            max_size=40,
             kwargs={"row_factory": dict_row, "autocommit": True},
             open=True,
         )
