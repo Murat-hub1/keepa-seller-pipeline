@@ -171,3 +171,11 @@ def test_quota_stop_keeps_saved_results():
     rows = {r["seller_id"]: r for r in db.query("SELECT * FROM sellers")}
     assert rows["S1"]["contact_email"] == "ceo@saved.com"
     assert rows["S2"]["email_status"] is None and rows["S2"]["email_attempts"] == 0
+
+
+def test_only_enriched_sellers():
+    add("E1", "a.com")
+    db.execute("""INSERT INTO sellers (seller_id, status, detailed_at, seller_domain, domain_status)
+                  VALUES ('N1', 'detailed', now(), 'b.com', 'found')""")
+    left = [r["seller_id"] for r in db.query(f"SELECT seller_id FROM sellers WHERE {emails.eligible_sql()}")]
+    assert left == ["E1"]

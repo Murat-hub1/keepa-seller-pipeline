@@ -178,7 +178,7 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
         <div><span>General inbox</span><b id="e-person">–</b></div>
         <div><span>No email</span><b id="e-none">–</b></div>
         <div><span>Errors</span><b id="e-error">–</b></div>
-        <div><span>Websites waiting</span><b id="e-remaining">–</b></div>
+        <div><span>Enriched leads waiting</span><b id="e-remaining">–</b></div>
         <div><span>Checked last hour</span><b id="e-hour">–</b></div>
         <div><span>Hunter searches used</span><b id="e-credits">–</b></div>
       </div>
@@ -451,7 +451,7 @@ $("w-rescore").addEventListener("click", () => webControl("rescore",
 $("w-test").addEventListener("click", () => webControl("test", "Check the next 200 sellers, then pause?"));
 
 const EM_MODES = {
-  running:   ["Running", "green", "Looking up one email for every seller website, as fast as your Hunter plan allows."],
+  running:   ["Running", "green", "Looking up one email for every enriched lead with a website, as fast as your Hunter plan allows."],
   test:      ["Test batch running", "amber", "Checking a first batch so you can spot-check emails before using searches on everyone."],
   test_done: ["Test batch done", "amber", "Check the results (Download emails CSV), then click Run all."],
   paused:    ["Paused", "red", "Click Run all to continue."],
@@ -494,7 +494,7 @@ async function emControl(action, confirmText) {
   } catch (e) { $("e-msg").textContent = "Couldn't change it: " + e.message; }
 }
 $("e-run").addEventListener("click", () => emControl("run",
-  "Look up emails for all remaining seller websites? This uses about 1 Hunter search per website (2 for large companies)."));
+  "Look up emails for all remaining enriched leads with a website? This uses about 1 Hunter search per website (2 for large companies)."));
 $("e-pause").addEventListener("click", () => emControl("pause"));
 $("e-test").addEventListener("click", () => emControl("test", "Check the next 100 websites, then pause?"));
 $("e-rescore").addEventListener("click", () => emControl("rescore", "Re-pick emails from the saved Hunter results? This uses no searches."));

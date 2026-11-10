@@ -171,7 +171,8 @@ def get_state():
 
 def eligible_sql():
     # A seller needs a website; if the website changes later, the email is looked up again.
-    return ("domain_status = 'found' AND seller_domain IS NOT NULL "
+    # Only fully enriched sellers (the "Total leads processed" set), not every seller with a website.
+    return ("status = 'enriched' AND domain_status = 'found' AND seller_domain IS NOT NULL "
             "AND (email_status IS NULL OR contact_domain IS DISTINCT FROM seller_domain)")
 
 
@@ -274,7 +275,7 @@ class EmailFinder:
                 rows = db.query(
                     f"""SELECT seller_id, seller_domain FROM sellers WHERE {eligible_sql()}
                         ORDER BY EXISTS (SELECT 1 FROM hunter_cache h WHERE h.domain = seller_domain) DESC,
-                                 (status = 'enriched') DESC, (website_status = 'found') DESC,
+                                 (website_status = 'found') DESC,
                                  ratings_365d DESC NULLS LAST, domain_at
                         LIMIT %s""",
                     (limit,),

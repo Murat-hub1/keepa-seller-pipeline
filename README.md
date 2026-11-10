@@ -29,8 +29,8 @@ One process (`python main.py`) runs two things:
    `Serper (auto)`) unless the team already answered. Starts with a 200-seller
    test batch, then waits for **Run all** on the dashboard.
 3. **Email finder** (Hunter.io Domain Search, uses Hunter searches): for every
-   seller with a website, one email per domain: CEO/founder/owner first, then
-   otherwise an info@-style inbox (`EMAIL_ALLOW_GENERIC=false` for decision makers
+   enriched seller (Total leads processed) with a website, one email per domain:
+   the decision maker (CEO/founder/owner/president), otherwise an info@-style inbox (`EMAIL_ALLOW_GENERIC=false` for decision makers
    only). Other executives and staff are never picked. One search per
    domain (two for big companies), cached in `hunter_cache`. Starts with a
    100-website test batch, then waits for **Run all** on the dashboard.
