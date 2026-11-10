@@ -110,6 +110,10 @@ EMAIL_ALLOW_GENERIC = _env("EMAIL_ALLOW_GENERIC", True)  # info@/sales@ when no 
 EMAIL_BATCH = _env("EMAIL_BATCH", 25)
 EMAIL_TEST_SIZE = _env("EMAIL_TEST_SIZE", 100)          # first run checks this many, then waits for "Run all"
 
+# When Serper or Hunter stops for lack of credits (or a key problem), retry this often,
+# so topping up credits is enough. A pause clicked on the dashboard is never undone.
+AUTO_RESUME_MINUTES = _env("AUTO_RESUME_MINUTES", 10)
+
 # --- Web page ---------------------------------------------------------------
 WEB_PORT = _env("WEB_PORT", 8080)
 DOMAIN_RESERVE_MINUTES = _env("DOMAIN_RESERVE_MINUTES", 15)

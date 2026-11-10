@@ -179,3 +179,24 @@ def test_only_enriched_sellers():
                   VALUES ('N1', 'detailed', now(), 'b.com', 'found')""")
     left = [r["seller_id"] for r in db.query(f"SELECT seller_id FROM sellers WHERE {emails.eligible_sql()}")]
     assert left == ["E1"]
+
+
+def test_auto_resume_after_credit_stop_but_not_after_manual_pause(monkeypatch):
+    import datetime as dt
+    monkeypatch.setattr(config, "HUNTER_API_KEY", "key")
+    add("R1", "r.com")
+    old = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=11)).isoformat()
+    db.set_state("emails", dict(emails.DEFAULT_STATE, mode="paused", auto_paused=True,
+                                last_error="out of searches", last_error_at=old))
+    finder, s = make({"r.com": {"emails": [e("ceo@r.com", position="CEO")], "total": 1}})
+    finder.stop_event.wait = lambda t=None: finder.stop_event.set()
+    finder.run_forever()
+    assert db.query_one("SELECT contact_email FROM sellers WHERE seller_id='R1'")["contact_email"] == "ceo@r.com"
+
+    # a pause clicked on the dashboard stays paused
+    client = TestClient(web.app)
+    client.post("/api/emails", json={"action": "pause"})
+    st = emails.get_state()
+    st.update(last_error="x", last_error_at=old)
+    db.set_state("emails", st)
+    assert not emails.auto_resume_due(emails.get_state())

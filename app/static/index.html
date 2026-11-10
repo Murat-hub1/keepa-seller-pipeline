@@ -418,7 +418,8 @@ function renderWebsites(w, t) {
     $("web-pill").textContent = label; $("web-pill").className = "pill " + color;
     let text = desc;
     if (w.mode === "test" || w.mode === "test_done") text += ` (${fmt(w.test_checked)} of ${fmt(w.test_size)} checked)`;
-    if (w.last_error && w.mode === "paused") text = "Stopped: " + w.last_error;
+    if (w.last_error && w.mode === "paused") text = "Stopped: " + w.last_error +
+      (w.auto_paused ? ` Retrying automatically every ${w.retry_minutes} min, so it continues by itself once credits are added.` : "");
     $("web-desc").textContent = `${text} · Accepts a website at score ${w.min_score}+ · Google ${String(w.country || "").toUpperCase()}`;
     $("w-run").disabled = w.mode === "running";
     $("w-pause").disabled = w.mode === "paused";
@@ -467,7 +468,8 @@ function renderEmails(w, t) {
     $("em-pill").textContent = label; $("em-pill").className = "pill " + color;
     let text = desc;
     if (w.mode === "test" || w.mode === "test_done") text += ` (${fmt(w.test_checked)} of ${fmt(w.test_size)} checked)`;
-    if (w.last_error && w.mode === "paused") text = "Stopped: " + w.last_error;
+    if (w.last_error && w.mode === "paused") text = "Stopped: " + w.last_error +
+      (w.auto_paused ? ` Retrying automatically every ${w.retry_minutes} min, so it continues by itself once credits are added.` : "");
     $("em-desc").textContent = `${text} · One email per website: the decision maker (CEO/founder/owner/president)${w.allow_generic ? ", otherwise an info@-style inbox" : " only"}`;
     $("e-run").disabled = w.mode === "running";
     $("e-pause").disabled = w.mode === "paused";

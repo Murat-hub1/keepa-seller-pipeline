@@ -178,6 +178,8 @@ def stats():
             "enabled": bool(config.SERPER_API_KEY),
             "vars_seen": config.SERPER_VARS_SEEN,
             "mode": web_state["mode"],
+            "auto_paused": bool(web_state.get("auto_paused")),
+            "retry_minutes": config.AUTO_RESUME_MINUTES,
             "test_size": web_state["test_size"],
             "test_checked": web_state["test_checked"],
             "credits_used": web_state["credits_used"],
@@ -191,6 +193,8 @@ def stats():
             "enabled": bool(config.HUNTER_API_KEY),
             "vars_seen": config.HUNTER_VARS_SEEN,
             "mode": em_state["mode"],
+            "auto_paused": bool(em_state.get("auto_paused")),
+            "retry_minutes": config.AUTO_RESUME_MINUTES,
             "test_size": em_state["test_size"],
             "test_checked": em_state["test_checked"],
             "credits_used": em_state["credits_used"],
@@ -395,9 +399,9 @@ def website_control(body: WebsiteControl):
         raise HTTPException(400, "Add SERPER_API_KEY in Railway -> Variables first.")
     state = website.get_state()
     if body.action == "run":
-        state.update(mode="running", last_error=None, last_error_at=None)
+        state.update(mode="running", auto_paused=False, last_error=None, last_error_at=None)
     elif body.action == "pause":
-        state["mode"] = "paused"
+        state.update(mode="paused", auto_paused=False)  # paused by a person: stays paused
     elif body.action == "rescore":
         # Re-check already-searched sellers with the current rules, from the saved Serper
         # results (no new credits, except a business-name search a row never needed before).
@@ -433,9 +437,9 @@ def email_control(body: WebsiteControl):
         raise HTTPException(400, "Add HUNTER_API_KEY in Railway -> Variables first.")
     state = emails.get_state()
     if body.action == "run":
-        state.update(mode="running", last_error=None, last_error_at=None)
+        state.update(mode="running", auto_paused=False, last_error=None, last_error_at=None)
     elif body.action == "pause":
-        state["mode"] = "paused"
+        state.update(mode="paused", auto_paused=False)  # paused by a person: stays paused
     elif body.action == "test":
         state.update(mode="test", test_checked=0, last_error=None, last_error_at=None)
     elif body.action == "rescore":

@@ -398,6 +398,14 @@ DEFAULT_STATE = {"mode": "test", "test_size": config.WEBSITE_TEST_SIZE, "test_ch
                  "last_error": None, "last_error_at": None}
 
 
+def auto_resume_due(state):
+    """True when the API paused the run (no credits / key error) long enough ago to retry."""
+    if not state.get("auto_paused") or not state.get("last_error_at"):
+        return False
+    since = dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(state["last_error_at"])
+    return since >= dt.timedelta(minutes=config.AUTO_RESUME_MINUTES)
+
+
 def get_state():
     state = dict(DEFAULT_STATE)
     state.update(db.get_state("websites") or {})
@@ -539,6 +547,11 @@ class WebsiteFinder:
         while not self.stop_event.is_set():
             try:
                 state = get_state()
+                if state["mode"] == "paused" and auto_resume_due(state):
+                    # Paused by the API itself (no credits): try again, so buying credits is enough.
+                    log.info("Retrying after an automatic pause: %s", state.get("last_error"))
+                    state.update(mode="running")
+                    db.set_state("websites", state)
                 if state["mode"] in ("paused", "test_done"):
                     self.status = state["mode"]
                     self.stop_event.wait(10)
@@ -567,7 +580,7 @@ class WebsiteFinder:
                     out = self.process(rows, config.WEBSITE_MIN_SCORE)
                 except SerperStop as exc:
                     state = get_state()
-                    state.update(mode="paused", last_error=str(exc),
+                    state.update(mode="paused", auto_paused=True, last_error=str(exc),
                                  last_error_at=dt.datetime.now(dt.timezone.utc).isoformat())
                     state["credits_used"] += self.serper.credits - before
                     db.set_state("websites", state)
