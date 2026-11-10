@@ -8,6 +8,7 @@ import uvicorn
 from app import config, db
 from app.hero import HeroKeyword
 from app.keepa import Keepa
+from app.emails import EmailFinder, Hunter
 from app.website import Serper, WebsiteFinder
 from app.web import STARTUP_ERRORS, app
 from app.worker import Worker
@@ -41,6 +42,13 @@ def start_worker():
         threading.Thread(target=finder.run_forever, daemon=True, name="websites").start()
     else:
         log.warning("SERPER_API_KEY not set: website finder is off")
+
+    if config.HUNTER_API_KEY:
+        hunter = Hunter(config.HUNTER_API_KEY, concurrency=config.HUNTER_CONCURRENCY,
+                        per_second=config.HUNTER_PER_SECOND)
+        threading.Thread(target=EmailFinder(hunter).run_forever, daemon=True, name="emails").start()
+    else:
+        log.warning("HUNTER_API_KEY not set: email finder is off")
 
 
 if __name__ == "__main__":

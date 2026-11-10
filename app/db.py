@@ -81,6 +81,28 @@ ALTER TABLE sellers ADD COLUMN IF NOT EXISTS website_attempts   int NOT NULL DEF
 CREATE INDEX IF NOT EXISTS sellers_website_status_idx ON sellers (website_status);
 CREATE INDEX IF NOT EXISTS sellers_website_checked_idx ON sellers (website_checked_at);
 
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS email_status text;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS contact_email text;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS contact_name text;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS contact_position text;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS contact_seniority text;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS contact_type text;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS contact_confidence int;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS contact_verification text;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS contact_role text;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS contact_domain text;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS hunter_total int;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS email_checked_at timestamptz;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS email_attempts int NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS sellers_email_status_idx ON sellers (email_status);
+CREATE INDEX IF NOT EXISTS sellers_email_checked_idx ON sellers (email_checked_at);
+
+CREATE TABLE IF NOT EXISTS hunter_cache (
+    domain     text PRIMARY KEY,
+    results    jsonb NOT NULL,
+    fetched_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS serper_cache (
     name_key   text PRIMARY KEY,
     query      text NOT NULL,

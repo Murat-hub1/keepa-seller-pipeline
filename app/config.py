@@ -75,22 +75,22 @@ OPENAI_MODEL = _env("OPENAI_MODEL", "gpt-4.1-mini")
 
 # --- Website finder (Serper) ----------------------------------------------
 # The Railway variable may be named SERPER_API_KEY or serper_API_key (any case).
-def _find_serper_key():
-    """Accept SERPER_API_KEY, serper_API_key, "SERPER_API_KEY " (stray space), SERPER_KEY, ..."""
+def _find_key(service):
+    """Accept SERVICE_API_KEY, service_API_key, "SERVICE_API_KEY " (stray space), SERVICE_KEY, ..."""
     exact, loose = None, None
     for name, value in os.environ.items():
         norm = "".join(ch for ch in name.upper() if ch.isalnum())
         value = (value or "").strip().strip('"').strip("'")
         if not value:
             continue
-        if norm == "SERPERAPIKEY":
+        if norm == f"{service}APIKEY":
             exact = value
-        elif "SERPER" in norm and "KEY" in norm:
+        elif service in norm and "KEY" in norm:
             loose = loose or value
     return exact or loose or ""
 
 
-SERPER_API_KEY = _find_serper_key()
+SERPER_API_KEY = _find_key("SERPER")
 # Names only (never values) of variables that look Serper-related, shown on the dashboard
 SERPER_VARS_SEEN = sorted(k for k in os.environ if "SERPER" in k.upper())
 SERPER_COUNTRY = _env("SERPER_COUNTRY", "us")           # Google results for one market
@@ -100,6 +100,15 @@ WEBSITE_MIN_SCORE = _env("WEBSITE_MIN_SCORE", 85)        # 95 = exact domains on
 WEBSITE_ALWAYS_BOTH = _env("WEBSITE_ALWAYS_BOTH", False) # search brand AND business up front (~2x credits)
 WEBSITE_BATCH = _env("WEBSITE_BATCH", 50)
 WEBSITE_TEST_SIZE = _env("WEBSITE_TEST_SIZE", 200)       # first run checks this many, then waits for "Run all"
+
+# --- Email finder (Hunter.io) ---------------------------------------------
+HUNTER_API_KEY = _find_key("HUNTER")
+HUNTER_VARS_SEEN = sorted(k for k in os.environ if "HUNTER" in k.upper())
+HUNTER_CONCURRENCY = _env("HUNTER_CONCURRENCY", 5)
+HUNTER_PER_SECOND = _env("HUNTER_PER_SECOND", 10)       # Hunter allows 15/s for Domain Search
+EMAIL_ALLOW_GENERIC = _env("EMAIL_ALLOW_GENERIC", True)  # info@/sales@ when no person is found
+EMAIL_BATCH = _env("EMAIL_BATCH", 25)
+EMAIL_TEST_SIZE = _env("EMAIL_TEST_SIZE", 100)          # first run checks this many, then waits for "Run all"
 
 # --- Web page ---------------------------------------------------------------
 WEB_PORT = _env("WEB_PORT", 8080)

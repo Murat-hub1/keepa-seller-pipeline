@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Stre
 from pydantic import BaseModel
 
 from app import config, db
-from app import website
+from app import emails, website
 
 STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="Lead Pipeline", docs_url=None, redoc_url=None, openapi_url=None)
@@ -25,7 +25,8 @@ SELLER_CARD_FIELDS = """seller_id, status, seller_name, business_name, address, 
     storefront_asins, is_fba, storefront_url, products_url, best_asin, best_title, best_brand,
     best_product_url, hero_keyword, competitor_1, competitor_2, seller_domain, domain_status,
     domain_by, domain_at, website_status, website_domain, website_score, website_match_type,
-    website_matched_on, website_evidence"""
+    website_matched_on, website_evidence, email_status, contact_email, contact_name, contact_position,
+    contact_role, contact_verification, contact_confidence"""
 
 
 @app.get("/")
@@ -69,6 +70,13 @@ def stats():
                  count(*) FILTER (WHERE website_matched_on = 'Brand name' AND website_status = 'found') AS web_brand,
                  count(*) FILTER (WHERE website_status IS NOT NULL
                                   AND website_checked_at >= now() - interval '1 hour') AS web_hour,
+                 count(*) FILTER (WHERE email_status = 'found')                 AS em_found,
+                 count(*) FILTER (WHERE email_status = 'found' AND contact_type <> 'generic') AS em_person,
+                 count(*) FILTER (WHERE email_status = 'found' AND contact_role = 'CEO / founder / owner') AS em_top,
+                 count(*) FILTER (WHERE email_status = 'none')                  AS em_none,
+                 count(*) FILTER (WHERE email_status = 'error')                 AS em_error,
+                 count(*) FILTER (WHERE email_status IS NOT NULL
+                                  AND email_checked_at >= now() - interval '1 hour') AS em_hour,
                  count(*) FILTER (WHERE domain_status = 'not_found')            AS domains_not_found,
                  count(*) FILTER (WHERE domain_status IS NULL AND detailed_at IS NOT NULL
                                   AND status NOT IN ('not_found', 'not_brand'))                    AS domains_remaining
@@ -92,11 +100,15 @@ def stats():
                  (SELECT count(*) FROM sellers WHERE domain_status = 'found'
                      AND domain_at >= d.day AND domain_at < d.day + interval '1 day') AS domains,
                  (SELECT count(*) FROM sellers WHERE website_status = 'found'
-                     AND website_checked_at >= d.day AND website_checked_at < d.day + interval '1 day') AS websites
+                     AND website_checked_at >= d.day AND website_checked_at < d.day + interval '1 day') AS websites,
+                 (SELECT count(*) FROM sellers WHERE email_status = 'found'
+                     AND email_checked_at >= d.day AND email_checked_at < d.day + interval '1 day') AS emails
                FROM days d ORDER BY d.day DESC"""
         )
         heartbeat = db.get_state("heartbeat") or {}
         web_state = website.get_state()
+        em_state = emails.get_state()
+        em_remaining = db.query_one(f"SELECT count(*) AS n FROM sellers WHERE {emails.eligible_sql()}")["n"]
         web_remaining = db.query_one(f"SELECT count(*) AS n FROM sellers WHERE {website.eligible_sql()}")["n"]
         discovery = db.get_state("discovery") or {}
         recent = db.query(
@@ -134,6 +146,11 @@ def stats():
         if age < 15 * 60 or web_state.get("mode") == "paused":
             warnings.append(f"Website finder: {web_state.get('last_error')}")
 
+    if config.HUNTER_API_KEY and em_state.get("last_error_at"):
+        age = (now - dt.datetime.fromisoformat(em_state["last_error_at"])).total_seconds()
+        if age < 15 * 60 or em_state.get("mode") == "paused":
+            warnings.append(f"Email finder: {em_state.get('last_error')}")
+
     health = "red" if problems else ("amber" if warnings else "green")
     disc = {
         "status": discovery.get("status"),
@@ -169,6 +186,18 @@ def stats():
             "remaining": web_remaining,
             "min_score": config.WEBSITE_MIN_SCORE,
             "country": config.SERPER_COUNTRY,
+        },
+        "emails": {
+            "enabled": bool(config.HUNTER_API_KEY),
+            "vars_seen": config.HUNTER_VARS_SEEN,
+            "mode": em_state["mode"],
+            "test_size": em_state["test_size"],
+            "test_checked": em_state["test_checked"],
+            "credits_used": em_state["credits_used"],
+            "last_error": em_state.get("last_error"),
+            "last_error_at": em_state.get("last_error_at"),
+            "remaining": em_remaining,
+            "allow_generic": config.EMAIL_ALLOW_GENERIC,
         },
     }
 
@@ -306,6 +335,8 @@ EXPORT_COLUMNS = [
     "hero_keyword", "competitor_1", "competitor_2", "seller_position", "seller_domain",
     "domain_status", "domain_by", "domain_at", "website_status", "website_url", "website_domain",
     "website_score", "website_match_type", "website_matched_on", "website_evidence",
+    "email_status", "contact_email", "contact_name", "contact_position", "contact_role", "contact_type",
+    "contact_confidence", "contact_verification", "hunter_total",
     "discovered_at", "detailed_at", "processed_at",
 ]
 
@@ -313,6 +344,7 @@ EXPORT_SCOPES = {
     "enriched": "status = 'enriched'",
     "domains": "domain_status = 'found'",
     "websites": "website_status = 'found'",
+    "emails": "email_status = 'found'",
     "details": "detailed_at IS NOT NULL AND status <> 'not_brand'",
     "all": "TRUE",
 }
@@ -391,4 +423,29 @@ def website_control(body: WebsiteControl):
     else:
         raise HTTPException(400, "action must be run, pause, test or rescore")
     db.set_state("websites", state)
+    return {"ok": True, "mode": state["mode"]}
+
+
+# ----------------------------------------------------------------- email finder
+@app.post("/api/emails")
+def email_control(body: WebsiteControl):
+    if not config.HUNTER_API_KEY:
+        raise HTTPException(400, "Add HUNTER_API_KEY in Railway -> Variables first.")
+    state = emails.get_state()
+    if body.action == "run":
+        state.update(mode="running", last_error=None, last_error_at=None)
+    elif body.action == "pause":
+        state["mode"] = "paused"
+    elif body.action == "test":
+        state.update(mode="test", test_checked=0, last_error=None, last_error_at=None)
+    elif body.action == "rescore":
+        # Re-pick from saved Hunter results (no credits), e.g. after changing EMAIL_ALLOW_GENERIC.
+        n = db.execute("UPDATE sellers SET email_status = NULL WHERE email_status IN ('found', 'none')")
+        if state["mode"] in ("paused", "test_done"):
+            state["mode"] = "running"
+        db.set_state("emails", state)
+        return {"ok": True, "mode": state["mode"], "reset": n}
+    else:
+        raise HTTPException(400, "action must be run, pause, test or rescore")
+    db.set_state("emails", state)
     return {"ok": True, "mode": state["mode"]}

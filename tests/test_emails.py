@@ -1,0 +1,151 @@
+"""Email finder tests: picking rules + the runner with a fake Hunter API."""
+
+import os
+
+import pytest
+
+os.environ.setdefault("DATABASE_URL", os.environ.get("TEST_DATABASE_URL", ""))
+if not os.environ["DATABASE_URL"]:
+    pytest.skip("TEST_DATABASE_URL not set", allow_module_level=True)
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import config, db, emails, web  # noqa: E402
+from app.emails import EmailFinder, Hunter, pick_email  # noqa: E402
+
+
+def e(value, type_="personal", position=None, seniority=None, confidence=90, status="valid", **kw):
+    return dict(value=value, type=type_, position=position, seniority=seniority, confidence=confidence,
+                verification={"status": status}, **kw)
+
+
+def test_pick_prefers_decision_makers():
+    found = pick_email([
+        e("info@acme.com", "generic"),
+        e("jane@acme.com", position="Marketing Manager", seniority="senior"),
+        e("bob@acme.com", position="Co-Founder & CEO", seniority="executive", confidence=70),
+        e("vp@acme.com", position="VP Sales", seniority="executive", confidence=99),
+    ])
+    assert found["value"] == "bob@acme.com" and found["tier"] == 0
+    assert pick_email([e("vp@a.com", position="VP Sales"), e("j@a.com", position="Analyst")])["value"] == "vp@a.com"
+    assert pick_email([e("x@a.com", seniority="senior", status="invalid"), e("info@a.com", "generic")])["value"] == "info@a.com"
+    assert pick_email([e("noreply@a.com", "generic"), e("sales@a.com", "generic")])["value"] == "sales@a.com"
+    # within a tier: verified valid beats a higher-confidence unverified address
+    assert pick_email([e("a@a.com", position="Owner", confidence=99, status="accept_all"),
+                       e("b@a.com", position="Owner", confidence=80)])["value"] == "b@a.com"
+    assert pick_email([]) is None
+
+
+def test_generic_can_be_turned_off(monkeypatch):
+    monkeypatch.setattr(config, "EMAIL_ALLOW_GENERIC", False)
+    assert pick_email([e("info@a.com", "generic")]) is None
+
+
+class FakeResp:
+    def __init__(self, status, data):
+        self.status_code, self._data, self.text = status, data, str(data)
+
+    def json(self):
+        return self._data
+
+
+class FakeSession:
+    def __init__(self, pages, fail=None):
+        self.pages, self.fail, self.calls = pages, fail, []
+
+    def get(self, url, params, timeout):
+        assert params["api_key"] == "key"
+        self.calls.append((params["domain"], params.get("seniority")))
+        if self.fail:
+            return FakeResp(*self.fail)
+        page = self.pages.get(params["domain"], {"emails": [], "total": 0})
+        if params.get("seniority"):
+            page = page.get("exec", {"emails": [], "total": 0})
+        return FakeResp(200, {"data": {"emails": page["emails"], "organization": "Org"},
+                              "meta": {"results": page["total"]}})
+
+
+def make(pages, fail=None):
+    s = FakeSession(pages, fail)
+    return EmailFinder(Hunter("key", per_second=1000, session=s, sleep=lambda x: None)), s
+
+
+@pytest.fixture(autouse=True)
+def clean_db():
+    db.init_schema()
+    db.execute("TRUNCATE sellers, keyword_cache, pipeline_state, serper_cache, hunter_cache")
+    yield
+
+
+def add(sid, domain, status="found"):
+    db.execute("""INSERT INTO sellers (seller_id, status, detailed_at, seller_domain, domain_status)
+                  VALUES (%s, 'enriched', now(), %s, %s)""", (sid, domain, status))
+
+
+def test_lookup_second_search_only_for_big_domains():
+    big = {"emails": [e(f"p{i}@big.com", position="Engineer") for i in range(10)], "total": 40,
+           "exec": {"emails": [e("ceo@big.com", position="CEO", seniority="executive")], "total": 1}}
+    small = {"emails": [e("info@small.com", "generic")], "total": 1}
+    finder, s = make({"big.com": big, "small.com": small})
+    assert pick_email(finder.hunter.lookup("big.com")["emails"])["value"] == "ceo@big.com"
+    assert pick_email(finder.hunter.lookup("small.com")["emails"])["value"] == "info@small.com"
+    assert s.calls == [("big.com", None), ("big.com", "executive,senior"), ("small.com", None)]
+
+
+def test_runner_end_to_end(monkeypatch):
+    add("A", "acme.com")
+    add("B", "acme.com")          # same website -> one search
+    add("C", "empty.com")
+    add("D", None, status="not_found")  # no website -> skipped
+    pages = {"acme.com": {"emails": [e("jo@acme.com", position="Founder", first_name="Jo", last_name="Lee")], "total": 1}}
+    finder, s = make(pages)
+    finder.process(db.query(f"SELECT seller_id, seller_domain FROM sellers WHERE {emails.eligible_sql()}"))
+    rows = {r["seller_id"]: r for r in db.query("SELECT * FROM sellers")}
+    assert rows["A"]["contact_email"] == "jo@acme.com" and rows["A"]["contact_name"] == "Jo Lee"
+    assert rows["A"]["contact_role"] == "CEO / founder / owner" and rows["B"]["contact_email"] == "jo@acme.com"
+    assert rows["C"]["email_status"] == "none" and rows["D"]["email_status"] is None
+    assert sorted(c[0] for c in s.calls) == ["acme.com", "empty.com"]
+    assert finder.hunter.calls == 1  # only searches that returned emails are billed
+
+    # the team changes a website -> that seller is looked up again; others are not
+    db.execute("UPDATE sellers SET seller_domain = 'new.com' WHERE seller_id = 'B'")
+    left = db.query(f"SELECT seller_id, seller_domain FROM sellers WHERE {emails.eligible_sql()}")
+    assert [r["seller_id"] for r in left] == ["B"]
+
+
+def test_runner_test_mode_and_stop(monkeypatch):
+    for i in range(4):
+        add(f"T{i}", f"d{i}.com")
+    db.set_state("emails", dict(emails.DEFAULT_STATE, test_size=3))
+    finder, _ = make({f"d{i}.com": {"emails": [e(f"ceo@d{i}.com", position="CEO")], "total": 1} for i in range(4)})
+    finder.stop_event.wait = lambda t=None: finder.stop_event.set()
+    finder.run_forever()
+    st = emails.get_state()
+    assert st["mode"] == "test_done" and st["test_checked"] == 3 and st["credits_used"] == 3
+
+    bad, _ = make({}, fail=(401, {"errors": [{"id": "authentication_failed"}]}))
+    db.set_state("emails", dict(st, mode="running"))
+    calls = {"n": 0}
+    orig = emails.get_state
+
+    def once():
+        calls["n"] += 1
+        if calls["n"] > 3:
+            bad.stop_event.set()
+        return orig()
+    monkeypatch.setattr(emails, "get_state", once)
+    bad.stop_event.wait = lambda t=None: bad.stop_event.set()
+    bad.run_forever()
+    st = orig()
+    assert st["mode"] == "paused" and "API key" in st["last_error"]
+
+
+def test_dashboard(monkeypatch):
+    monkeypatch.setattr(config, "HUNTER_API_KEY", "key")
+    add("X", "acme.com")
+    client = TestClient(web.app)
+    s = client.get("/api/stats").json()
+    assert s["emails"]["enabled"] and s["emails"]["mode"] == "test" and s["emails"]["remaining"] == 1
+    assert client.post("/api/emails", json={"action": "run"}).json()["mode"] == "running"
+    assert client.post("/api/emails", json={"action": "rescore"}).json()["reset"] == 0
+    assert "contact_email" in client.get("/export.csv", params={"scope": "emails"}).text

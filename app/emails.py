@@ -1,0 +1,315 @@
+"""Find one email per seller website with the Hunter.io Domain Search API.
+
+For each domain the seller's website is on (found by Serper or entered by the team):
+1. Domain Search without filters (up to 10 emails, ~1 credit).
+2. Only when Hunter knows more than 10 emails for the domain and none of the first 10
+   is a decision maker: one more search filtered to executive/senior people.
+3. Pick one email: CEO/founder/owner/president > other executives (C-level, VP,
+   director, head) > senior people > anyone personal > a generic inbox (info@, sales@, ...).
+   Within a tier, Hunter-verified "valid" beats the rest, then higher confidence.
+   Emails Hunter marks invalid are never picked.
+
+Each domain is searched once (cached in hunter_cache), so sellers sharing a website,
+re-runs and re-checks cost nothing.
+"""
+
+import datetime as dt
+import logging
+import re
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import requests
+
+from app import config, db
+
+log = logging.getLogger("emails")
+
+HUNTER_URL = "https://api.hunter.io/v2/domain-search"
+
+TOP_ROLES = re.compile(
+    r"\b(ceo|chief executive|founder|co ?founder|owner|co ?owner|president|managing director|"
+    r"principal|proprietor|managing partner|managing member)\b")
+EXEC_ROLES = re.compile(
+    r"\b(chief|c[eotfmr]o|vp|vice president|director|head of|head|partner|general manager|gm|"
+    r"cmo|coo|cfo|cto|evp|svp)\b")
+GOOD_GENERIC = ("info", "hello", "contact", "sales", "hi", "team", "office", "admin", "inquiries",
+                "enquiries", "business", "wholesale", "partners", "partnerships", "marketing", "support")
+BAD_GENERIC = ("noreply", "no-reply", "donotreply", "do-not-reply", "abuse", "postmaster", "privacy",
+               "legal", "dmca", "unsubscribe", "bounce", "jobs", "careers", "hr", "billing", "accounting")
+
+
+class HunterStop(Exception):
+    """Invalid key or monthly quota used up: pause instead of failing every domain."""
+
+
+def _norm(text):
+    return re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).strip()
+
+
+def tier(e):
+    """Lower is better. None = never pick."""
+    status = ((e.get("verification") or {}).get("status") or "").lower()
+    if status == "invalid":
+        return None
+    local = (e.get("value") or "").split("@")[0].lower()
+    if any(local.startswith(b) for b in BAD_GENERIC):
+        return None
+    pos = _norm(e.get("position"))
+    seniority = (e.get("seniority") or "").lower()
+    if e.get("type") != "generic":
+        if TOP_ROLES.search(pos):
+            return 0
+        if seniority == "executive" or EXEC_ROLES.search(pos):
+            return 1
+        if seniority == "senior" or (e.get("department") or "").lower() in ("executive", "management"):
+            return 2
+        return 3
+    if not config.EMAIL_ALLOW_GENERIC:
+        return None
+    return 4 if local in GOOD_GENERIC or any(local.startswith(g) for g in GOOD_GENERIC) else 5
+
+
+def pick_email(emails):
+    ranked = []
+    for e in emails:
+        t = tier(e)
+        if t is None or not e.get("value"):
+            continue
+        status = ((e.get("verification") or {}).get("status") or "").lower()
+        ranked.append((t, 0 if status == "valid" else 1, -(e.get("confidence") or 0), e["value"], e))
+    if not ranked:
+        return None
+    ranked.sort(key=lambda x: x[:4])
+    best = ranked[0]
+    return dict(best[4], tier=best[0])
+
+
+TIER_LABELS = {0: "CEO / founder / owner", 1: "executive", 2: "senior", 3: "staff", 4: "general inbox", 5: "other inbox"}
+
+
+class Hunter:
+    def __init__(self, key, concurrency=5, per_second=10, session=None, sleep=time.sleep):
+        self.key = key
+        self.concurrency = concurrency
+        self.per_second = per_second
+        self.session = session or requests.Session()
+        self._sleep = sleep
+        self._lock = threading.Lock()
+        self._next = 0.0
+        self.calls = 0          # requests that returned at least one email (what Hunter bills)
+
+    def _throttle(self):
+        with self._lock:
+            now = time.monotonic()
+            wait = self._next - now
+            self._next = max(now, self._next) + 1.0 / max(self.per_second, 0.1)
+        if wait > 0:
+            self._sleep(wait)
+
+    def domain_search(self, domain, **filters):
+        params = {"domain": domain, "limit": 10, "api_key": self.key}
+        params.update({k: v for k, v in filters.items() if v})
+        delay = 2
+        for attempt in range(6):
+            self._throttle()
+            try:
+                resp = self.session.get(HUNTER_URL, params=params, timeout=30)
+            except requests.RequestException as exc:
+                err = type(exc).__name__
+            else:
+                text = resp.text[:400]
+                if resp.status_code == 200:
+                    body = resp.json()
+                    data = body.get("data") or {}
+                    emails = data.get("emails") or []
+                    if emails:
+                        with self._lock:
+                            self.calls += 1
+                    return {
+                        "emails": [
+                            {k: e.get(k) for k in ("value", "type", "confidence", "first_name", "last_name",
+                                                   "position", "seniority", "department", "verification")}
+                            for e in emails
+                        ],
+                        "total": (body.get("meta") or {}).get("results", len(emails)),
+                        "organization": data.get("organization"),
+                    }
+                low = text.lower()
+                if resp.status_code == 401:
+                    raise HunterStop("Hunter rejected the API key (HTTP 401). Check HUNTER_API_KEY in Railway.")
+                if resp.status_code in (402, 403) or (resp.status_code == 429 and any(
+                        w in low for w in ("usage", "quota", "plan", "credits", "limit reached"))):
+                    raise HunterStop(f"Hunter stopped the request: the plan's searches may be used up ({text})")
+                if resp.status_code not in (429, 500, 502, 503, 504):
+                    # e.g. 400 invalid domain: an answer for this domain, not worth retrying
+                    return {"emails": [], "total": 0, "organization": None, "error": f"HTTP {resp.status_code}: {text}"}
+                err = f"HTTP {resp.status_code}"
+            if attempt == 5:
+                raise RuntimeError(f"Hunter failed after retries ({err})")
+            self._sleep(delay)
+            delay = min(delay * 2, 60)
+
+    def lookup(self, domain):
+        """Up to two searches per domain; returns combined results."""
+        first = self.domain_search(domain)
+        emails = list(first["emails"])
+        best = pick_email(emails)
+        if first.get("total", 0) > len(emails) and (best is None or best["tier"] > 1):
+            more = self.domain_search(domain, seniority="executive,senior")
+            seen = {e["value"] for e in emails}
+            emails += [e for e in more["emails"] if e["value"] not in seen]
+        return {"emails": emails, "total": first.get("total", 0), "organization": first.get("organization"),
+                "error": first.get("error")}
+
+
+# ------------------------------------------------------------------ runner
+DEFAULT_STATE = {"mode": "test", "test_size": config.EMAIL_TEST_SIZE, "test_checked": 0, "credits_used": 0,
+                 "last_error": None, "last_error_at": None}
+
+
+def get_state():
+    state = dict(DEFAULT_STATE)
+    state.update(db.get_state("emails") or {})
+    return state
+
+
+def eligible_sql():
+    # A seller needs a website; if the website changes later, the email is looked up again.
+    return ("domain_status = 'found' AND seller_domain IS NOT NULL "
+            "AND (email_status IS NULL OR contact_domain IS DISTINCT FROM seller_domain)")
+
+
+class EmailFinder:
+    def __init__(self, hunter):
+        self.hunter = hunter
+        self.stop_event = threading.Event()
+        self.pool = ThreadPoolExecutor(max_workers=max(1, hunter.concurrency), thread_name_prefix="hunter")
+
+    def fetch(self, domains):
+        domains = sorted({d for d in domains if d})
+        if not domains:
+            return {}
+        rows = db.query("SELECT domain, results FROM hunter_cache WHERE domain = ANY(%s)", (domains,))
+        found = {r["domain"]: r["results"] for r in rows}
+        missing = [d for d in domains if d not in found]
+        futures = {d: self.pool.submit(self.hunter.lookup, d) for d in missing}
+        stop = None
+        for d, fut in futures.items():
+            try:
+                res = fut.result()
+            except HunterStop as exc:
+                stop = exc
+                continue
+            except Exception as exc:  # this domain only; retried on the next pass
+                log.warning("Hunter lookup failed for %s: %s", d, exc)
+                continue
+            found[d] = res
+            db.execute(
+                """INSERT INTO hunter_cache (domain, results, fetched_at) VALUES (%s, %s, now())
+                   ON CONFLICT (domain) DO UPDATE SET results = EXCLUDED.results, fetched_at = now()""",
+                (d, db.jsonb(res)),
+            )
+        if stop:
+            raise stop
+        return found
+
+    def process(self, rows):
+        results = self.fetch(r["seller_domain"] for r in rows)
+        outcome = {}
+        for r in rows:
+            domain = r["seller_domain"]
+            res = results.get(domain)
+            if res is None:
+                db.execute(
+                    """UPDATE sellers SET email_attempts = email_attempts + 1,
+                         email_status = CASE WHEN email_attempts + 1 >= 3 THEN 'error' ELSE email_status END,
+                         contact_domain = CASE WHEN email_attempts + 1 >= 3 THEN seller_domain ELSE contact_domain END
+                       WHERE seller_id = %s""",
+                    (r["seller_id"],),
+                )
+                outcome[r["seller_id"]] = "error"
+                continue
+            best = pick_email(res.get("emails") or [])
+            status = "found" if best else "none"
+            name = " ".join(x for x in ((best or {}).get("first_name"), (best or {}).get("last_name")) if x) or None
+            db.execute(
+                """UPDATE sellers SET email_status = %(status)s, contact_email = %(email)s, contact_name = %(name)s,
+                     contact_position = %(position)s, contact_seniority = %(seniority)s, contact_type = %(type)s,
+                     contact_confidence = %(confidence)s, contact_verification = %(verification)s,
+                     contact_role = %(role)s, contact_domain = %(domain)s, hunter_total = %(total)s,
+                     email_checked_at = now(), email_attempts = 0
+                   WHERE seller_id = %(sid)s""",
+                {
+                    "status": status,
+                    "email": (best or {}).get("value"),
+                    "name": name,
+                    "position": (best or {}).get("position"),
+                    "seniority": (best or {}).get("seniority"),
+                    "type": (best or {}).get("type"),
+                    "confidence": (best or {}).get("confidence"),
+                    "verification": ((best or {}).get("verification") or {}).get("status"),
+                    "role": TIER_LABELS.get((best or {}).get("tier")),
+                    "domain": domain,
+                    "total": res.get("total"),
+                    "sid": r["seller_id"],
+                },
+            )
+            outcome[r["seller_id"]] = status
+        return outcome
+
+    def run_forever(self):
+        log.info("Email finder started")
+        while not self.stop_event.is_set():
+            try:
+                state = get_state()
+                if state["mode"] in ("paused", "test_done"):
+                    self.stop_event.wait(10)
+                    continue
+                limit = config.EMAIL_BATCH
+                if state["mode"] == "test":
+                    limit = min(limit, state["test_size"] - state["test_checked"])
+                    if limit <= 0:
+                        state["mode"] = "test_done"
+                        db.set_state("emails", state)
+                        continue
+                rows = db.query(
+                    f"""SELECT seller_id, seller_domain FROM sellers WHERE {eligible_sql()}
+                        ORDER BY (status = 'enriched') DESC, (website_status = 'found') DESC,
+                                 ratings_365d DESC NULLS LAST, domain_at
+                        LIMIT %s""",
+                    (limit,),
+                )
+                if not rows:
+                    self.stop_event.wait(60)
+                    continue
+                before = self.hunter.calls
+                try:
+                    out = self.process(rows)
+                except HunterStop as exc:
+                    state = get_state()
+                    state.update(mode="paused", last_error=str(exc),
+                                 last_error_at=dt.datetime.now(dt.timezone.utc).isoformat())
+                    state["credits_used"] += self.hunter.calls - before
+                    db.set_state("emails", state)
+                    log.error("Email finder paused: %s", exc)
+                    continue
+                state = get_state()
+                state["credits_used"] += self.hunter.calls - before
+                if state["mode"] == "test":
+                    state["test_checked"] += len(rows)
+                    if state["test_checked"] >= state["test_size"]:
+                        state["mode"] = "test_done"
+                db.set_state("emails", state)
+                log.info("Emails: %s sellers, %s found, %s Hunter searches", len(rows),
+                         sum(1 for v in out.values() if v == "found"), self.hunter.calls - before)
+            except Exception as exc:
+                log.exception("Email finder step failed")
+                try:
+                    state = get_state()
+                    state.update(last_error=str(exc)[:500], last_error_at=dt.datetime.now(dt.timezone.utc).isoformat())
+                    db.set_state("emails", state)
+                except Exception:
+                    pass
+                self.stop_event.wait(30)

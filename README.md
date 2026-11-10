@@ -28,7 +28,13 @@ One process (`python main.py`) runs two things:
    `serper_cache`). Verified sites fill `seller_domain` (domain_by
    `Serper (auto)`) unless the team already answered. Starts with a 200-seller
    test batch, then waits for **Run all** on the dashboard.
-3. **Web page** at the Railway domain:
+3. **Email finder** (Hunter.io Domain Search, uses Hunter searches): for every
+   seller with a website, one email per domain: CEO/founder/owner first, then
+   other executives, senior people, anyone named, and an info@-style inbox as a
+   last resort (`EMAIL_ALLOW_GENERIC=false` for people only). One search per
+   domain (two for big companies), cached in `hunter_cache`. Starts with a
+   100-website test batch, then waits for **Run all** on the dashboard.
+4. **Web page** at the Railway domain:
    - `/` Dashboard: health, totals, daily table, CSV downloads
    - `/#domains` Domain Finder: one seller at a time for the team to add websites
 
@@ -40,6 +46,7 @@ One process (`python main.py`) runs two things:
 | `OPENAI_API_KEY` | OpenAI key |
 | `DATABASE_URL` | reference: `${{Postgres.DATABASE_URL}}` |
 | `SERPER_API_KEY` | Serper key (any capitalisation, e.g. `serper_API_key`) |
+| `HUNTER_API_KEY` | Hunter.io key |
 
 Optional: `OPENAI_MODEL` (default `gpt-4.1-mini`), `SHARE_ENRICHMENT`,
 `SHARE_DETAILS`, `SHARE_DISCOVERY`, `BUY_BOX_MIN` (90), `RATINGS_365_MAX`
@@ -87,5 +94,6 @@ from sellers where domain_status = 'found';
 - `app/keepa.py`: Keepa client and token pacing
 - `app/hero.py`: hero keyword via OpenAI
 - `app/website.py`: website finder (Serper search, scoring, blocklist)
+- `app/emails.py`: email finder (Hunter Domain Search, picking one email per domain)
 - `app/web.py`, `app/static/index.html`: Dashboard and Domain Finder
 - `tests/`: tests with a fake Keepa (`TEST_DATABASE_URL=... pytest`)

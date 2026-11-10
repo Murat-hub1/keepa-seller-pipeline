@@ -166,11 +166,37 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
       </div>
     </div>
 
+    <div class="card" id="email-card" style="margin-bottom:16px">
+      <div class="web-head">
+        <h2>Email finder <span class="muted small">(Hunter)</span></h2>
+        <span class="pill" id="em-pill">–</span>
+      </div>
+      <div class="muted small" id="em-desc"></div>
+      <div class="web-stats">
+        <div><span>Emails found</span><b id="e-found">–</b></div>
+        <div><span>CEO / founder / owner</span><b id="e-top">–</b></div>
+        <div><span>Any named person</span><b id="e-person">–</b></div>
+        <div><span>No email</span><b id="e-none">–</b></div>
+        <div><span>Errors</span><b id="e-error">–</b></div>
+        <div><span>Websites waiting</span><b id="e-remaining">–</b></div>
+        <div><span>Checked last hour</span><b id="e-hour">–</b></div>
+        <div><span>Hunter searches used</span><b id="e-credits">–</b></div>
+      </div>
+      <div class="web-actions">
+        <button class="primary" id="e-run" type="button">Run all</button>
+        <button id="e-pause" type="button">Pause</button>
+        <button id="e-test" type="button">Run a 100-website test</button>
+        <button id="e-rescore" type="button" title="Re-pick emails from saved Hunter results">Re-pick from saved results</button>
+        <a class="btn" href="/export.csv?scope=emails">Download emails (CSV)</a>
+        <span class="muted small" id="e-msg"></span>
+      </div>
+    </div>
+
     <div class="card" style="margin-bottom:16px">
       <h2>Last 15 days <span class="muted small">(UTC)</span></h2>
       <div class="table-wrap"><table>
         <thead><tr><th>Day</th><th>Leads processed</th><th>Enriched</th><th>No products</th><th>Failed</th>
-          <th>Details fetched</th><th>Sellers discovered</th><th>Domains filled</th><th>Websites auto-found</th></tr></thead>
+          <th>Details fetched</th><th>Sellers discovered</th><th>Domains filled</th><th>Websites auto-found</th><th>Emails found</th></tr></thead>
         <tbody id="daily"></tbody>
       </table></div>
     </div>
@@ -191,6 +217,7 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
           <a class="btn" href="/export.csv?scope=enriched">Enriched</a>
           <a class="btn" href="/export.csv?scope=domains">With domains</a>
           <a class="btn" href="/export.csv?scope=websites">Websites (Serper)</a>
+          <a class="btn" href="/export.csv?scope=emails">Emails (Hunter)</a>
           <a class="btn" href="/export.csv?scope=details">All with details</a>
           <a class="btn" href="/export.csv?scope=all">Everything</a>
         </div>
@@ -231,7 +258,7 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
             <div><span>Brand</span><b id="s-brand"></b></div>
             <div><span>Address</span><div id="s-address"></div></div>
             <div><span>Phone</span><div id="s-phone"></div></div>
-            <div><span>Email (from Keepa)</span><div id="s-email"></div></div>
+            <div><span>Email</span><div id="s-email"></div></div>
             <div><span>Best product</span><div id="s-product"></div></div>
             <div><span>Hero keyword</span><div id="s-keyword"></div></div>
           </div>
@@ -343,6 +370,7 @@ async function loadStats() {
   $("t-domains").textContent = fmt(t.domains_found);
   $("t-domains-sub").textContent = `${fmt(t.domains_auto)} auto (Serper) · ${fmt(t.domains_not_found)} not found · ${fmt(t.domains_remaining)} to do`;
   renderWebsites(d.websites || {}, t);
+  renderEmails(d.emails || {}, t);
   const hb = d.heartbeat || {};
   $("t-tokens").textContent = fmt(hb.tokens_left);
   $("t-tokens-sub").textContent = hb.waiting
@@ -352,7 +380,7 @@ async function loadStats() {
   $("daily").innerHTML = (d.daily || []).map(r => {
     const processed = r.enriched + r.no_products + r.failed;
     return `<tr><td>${esc(r.day)}</td><td><b>${fmt(processed)}</b></td><td>${fmt(r.enriched)}</td><td>${fmt(r.no_products)}</td>
-      <td>${fmt(r.failed)}</td><td>${fmt(r.details)}</td><td>${fmt(r.discovered)}</td><td>${fmt(r.domains)}</td><td>${fmt(r.websites)}</td></tr>`;
+      <td>${fmt(r.failed)}</td><td>${fmt(r.details)}</td><td>${fmt(r.discovered)}</td><td>${fmt(r.domains)}</td><td>${fmt(r.websites)}</td><td>${fmt(r.emails)}</td></tr>`;
   }).join("");
 
   $("recent").innerHTML = (d.recent || []).map(r => `<tr>
@@ -421,6 +449,55 @@ $("w-pause").addEventListener("click", () => webControl("pause"));
 $("w-rescore").addEventListener("click", () => webControl("rescore",
   "Re-check every seller already searched, using the saved search results? Websites your team entered are kept."));
 $("w-test").addEventListener("click", () => webControl("test", "Check the next 200 sellers, then pause?"));
+
+const EM_MODES = {
+  running:   ["Running", "green", "Looking up one email for every seller website, as fast as your Hunter plan allows."],
+  test:      ["Test batch running", "amber", "Checking a first batch so you can spot-check emails before using searches on everyone."],
+  test_done: ["Test batch done", "amber", "Check the results (Download emails CSV), then click Run all."],
+  paused:    ["Paused", "red", "Click Run all to continue."],
+};
+function renderEmails(w, t) {
+  if (!w.enabled) {
+    $("em-pill").textContent = "Off"; $("em-pill").className = "pill";
+    const seen = (w.vars_seen || []).length ? ` The app sees these Hunter variables, but they're empty: ${w.vars_seen.join(", ")}.` : " The app sees no Hunter variable on this service.";
+    $("em-desc").textContent = "Add the variable HUNTER_API_KEY to this service in Railway, then redeploy." + seen;
+    ["e-run", "e-pause", "e-test", "e-rescore"].forEach(id => $(id).disabled = true);
+  } else {
+    const [label, color, desc] = EM_MODES[w.mode] || [w.mode, "", ""];
+    $("em-pill").textContent = label; $("em-pill").className = "pill " + color;
+    let text = desc;
+    if (w.mode === "test" || w.mode === "test_done") text += ` (${fmt(w.test_checked)} of ${fmt(w.test_size)} checked)`;
+    if (w.last_error && w.mode === "paused") text = "Stopped: " + w.last_error;
+    $("em-desc").textContent = `${text} · One email per website: CEO/founder/owner first${w.allow_generic ? ", info@-style inboxes as a last resort" : ", people only"}`;
+    $("e-run").disabled = w.mode === "running";
+    $("e-pause").disabled = w.mode === "paused";
+    ["e-test", "e-rescore"].forEach(id => $(id).disabled = false);
+  }
+  $("e-found").textContent = fmt(t.em_found);
+  $("e-top").textContent = fmt(t.em_top);
+  $("e-person").textContent = fmt(t.em_person);
+  $("e-none").textContent = fmt(t.em_none);
+  $("e-error").textContent = fmt(t.em_error);
+  $("e-remaining").textContent = fmt(w.remaining);
+  $("e-hour").textContent = fmt(t.em_hour);
+  $("e-credits").textContent = fmt(w.credits_used);
+}
+async function emControl(action, confirmText) {
+  if (confirmText && !confirm(confirmText)) return;
+  $("e-msg").textContent = "Saving…";
+  try {
+    const r = await fetch("/api/emails", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || r.status);
+    $("e-msg").textContent = "";
+    loadStats();
+  } catch (e) { $("e-msg").textContent = "Couldn't change it: " + e.message; }
+}
+$("e-run").addEventListener("click", () => emControl("run",
+  "Look up emails for all remaining seller websites? This uses about 1 Hunter search per website (2 for large companies)."));
+$("e-pause").addEventListener("click", () => emControl("pause"));
+$("e-test").addEventListener("click", () => emControl("test", "Check the next 100 websites, then pause?"));
+$("e-rescore").addEventListener("click", () => emControl("rescore", "Re-pick emails from the saved Hunter results? This uses no searches."));
 
 function notify(title, body) {
   try {
@@ -511,7 +588,12 @@ function showSeller(s) {
   $("s-brand").textContent = s.top_brand || "–";
   $("s-address").textContent = s.address || "–";
   $("s-phone").textContent = s.phone || "–";
-  $("s-email").textContent = s.email || "–";
+  if (s.contact_email) {
+    const who = [s.contact_name, s.contact_position].filter(Boolean).join(", ");
+    $("s-email").textContent = `${s.contact_email}${who ? " (" + who + ")" : ""} · Hunter`;
+  } else {
+    $("s-email").textContent = s.email ? `${s.email} · Keepa` : (s.email_status === "none" ? "Hunter found none" : "–");
+  }
   $("s-product").textContent = s.best_title ? s.best_title.slice(0, 120) : "–";
   $("s-keyword").textContent = s.hero_keyword || "–";
   const auto = $("s-auto");
