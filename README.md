@@ -30,8 +30,8 @@ One process (`python main.py`) runs two things:
    test batch, then waits for **Run all** on the dashboard.
 3. **Email finder** (Hunter.io Domain Search, uses Hunter searches): for every
    seller with a website, one email per domain: CEO/founder/owner first, then
-   other executives, senior people, anyone named, and an info@-style inbox as a
-   last resort (`EMAIL_ALLOW_GENERIC=false` for people only). One search per
+   other executives, then an info@-style inbox as a last resort
+   (`EMAIL_ALLOW_GENERIC=false` for executives only). Other staff are never picked. One search per
    domain (two for big companies), cached in `hunter_cache`. Starts with a
    100-website test batch, then waits for **Run all** on the dashboard.
 4. **Web page** at the Railway domain:

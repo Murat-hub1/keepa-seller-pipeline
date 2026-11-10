@@ -28,7 +28,11 @@ def test_pick_prefers_decision_makers():
     ])
     assert found["value"] == "bob@acme.com" and found["tier"] == 0
     assert pick_email([e("vp@a.com", position="VP Sales"), e("j@a.com", position="Analyst")])["value"] == "vp@a.com"
-    assert pick_email([e("x@a.com", seniority="senior", status="invalid"), e("info@a.com", "generic")])["value"] == "info@a.com"
+    assert pick_email([e("x@a.com", position="CEO", status="invalid"), e("info@a.com", "generic")])["value"] == "info@a.com"
+    # senior staff and other named people are never picked: a general inbox wins over them
+    assert pick_email([e("jane@a.com", position="Marketing Manager", seniority="senior"),
+                       e("j@a.com", position="Analyst"), e("info@a.com", "generic")])["value"] == "info@a.com"
+    assert pick_email([e("jane@a.com", position="Marketing Manager", seniority="senior")]) is None
     assert pick_email([e("noreply@a.com", "generic"), e("sales@a.com", "generic")])["value"] == "sales@a.com"
     # within a tier: verified valid beats a higher-confidence unverified address
     assert pick_email([e("a@a.com", position="Owner", confidence=99, status="accept_all"),
@@ -89,7 +93,7 @@ def test_lookup_second_search_only_for_big_domains():
     finder, s = make({"big.com": big, "small.com": small})
     assert pick_email(finder.hunter.lookup("big.com")["emails"])["value"] == "ceo@big.com"
     assert pick_email(finder.hunter.lookup("small.com")["emails"])["value"] == "info@small.com"
-    assert s.calls == [("big.com", None), ("big.com", "executive,senior"), ("small.com", None)]
+    assert s.calls == [("big.com", None), ("big.com", "executive"), ("small.com", None)]
 
 
 def test_runner_end_to_end(monkeypatch):

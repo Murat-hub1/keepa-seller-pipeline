@@ -3,9 +3,9 @@
 For each domain the seller's website is on (found by Serper or entered by the team):
 1. Domain Search without filters (up to 10 emails, ~1 credit).
 2. Only when Hunter knows more than 10 emails for the domain and none of the first 10
-   is a decision maker: one more search filtered to executive/senior people.
+   is a decision maker: one more search filtered to executives.
 3. Pick one email: CEO/founder/owner/president > other executives (C-level, VP,
-   director, head) > senior people > anyone personal > a generic inbox (info@, sales@, ...).
+   director, head) > a generic inbox (info@, sales@, ...). Other staff are never picked.
    Within a tier, Hunter-verified "valid" beats the rest, then higher confidence.
    Emails Hunter marks invalid are never picked.
 
@@ -63,9 +63,7 @@ def tier(e):
             return 0
         if seniority == "executive" or EXEC_ROLES.search(pos):
             return 1
-        if seniority == "senior" or (e.get("department") or "").lower() in ("executive", "management"):
-            return 2
-        return 3
+        return None  # senior staff and other named people are not wanted
     if not config.EMAIL_ALLOW_GENERIC:
         return None
     return 4 if local in GOOD_GENERIC or any(local.startswith(g) for g in GOOD_GENERIC) else 5
@@ -86,7 +84,7 @@ def pick_email(emails):
     return dict(best[4], tier=best[0])
 
 
-TIER_LABELS = {0: "CEO / founder / owner", 1: "executive", 2: "senior", 3: "staff", 4: "general inbox", 5: "other inbox"}
+TIER_LABELS = {0: "CEO / founder / owner", 1: "executive", 4: "general inbox", 5: "other inbox"}
 
 
 class Hunter:
@@ -157,7 +155,7 @@ class Hunter:
         emails = list(first["emails"])
         best = pick_email(emails)
         if first.get("total", 0) > len(emails) and (best is None or best["tier"] > 1):
-            more = self.domain_search(domain, seniority="executive,senior")
+            more = self.domain_search(domain, seniority="executive")
             seen = {e["value"] for e in emails}
             emails += [e for e in more["emails"] if e["value"] not in seen]
         return {"emails": emails, "total": first.get("total", 0), "organization": first.get("organization"),
