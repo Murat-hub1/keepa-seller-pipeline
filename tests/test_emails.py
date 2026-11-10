@@ -218,3 +218,40 @@ def test_rate_limit_waits_instead_of_pausing():
             "You've reached the limit for the number of searches per billing period included in your plan."}]}))
     with pytest.raises(emails.HunterStop):
         Hunter("key", per_second=1000, session=quota, sleep=lambda x: None).lookup("y.com")
+
+
+def test_company_name_search_for_leads_without_website():
+    class Co(FakeSession):
+        def get(self, url, params, timeout):
+            name = params.get("company") or params.get("domain")
+            self.calls.append(name)
+            page = self.pages.get(name, {})
+            return FakeResp(200, {"data": {"emails": page.get("emails", []), "domain": page.get("domain")},
+                                  "meta": {"results": len(page.get("emails", []))}})
+    def lead(sid, brand, business, website_status="no_match", domain_status=None):
+        db.execute("""INSERT INTO sellers (seller_id, status, seller_name, top_brand, business_name,
+                      website_status, domain_status) VALUES (%s, 'enriched', %s, %s, %s, %s, %s)""",
+                   (sid, brand, brand, business, website_status, domain_status))
+    lead("C1", "Bahawat", "Bahawat LLC")                   # brand -> verified site
+    lead("C2", "Zzqq", "Acme Holdings Inc")                # brand unknown, business -> acme.com
+    lead("C3", "Nike", None)                               # Hunter returns an unrelated domain -> rejected
+    lead("C4", "Team", None, domain_status="not_found")    # team said no website -> skipped
+    lead("C5", "Later", None, website_status=None)         # Serper hasn't checked yet -> skipped
+    pages = {
+        "Bahawat": {"domain": "bahawat.com", "emails": [e("ceo@bahawat.com", position="Founder")]},
+        "Acme Holdings Inc": {"domain": "acme.com", "emails": [e("info@acme.com", "generic")]},
+        "Nike": {"domain": "randomshoes.com", "emails": [e("ceo@randomshoes.com", position="CEO")]},
+    }
+    s = Co(pages)
+    finder = EmailFinder(Hunter("key", per_second=1000, session=s, sleep=lambda x: None))
+    rows = db.query(f"SELECT * FROM sellers WHERE {emails.company_eligible_sql()}")
+    assert sorted(r["seller_id"] for r in rows) == ["C1", "C2", "C3"]
+    finder.process_companies(rows)
+    got = {r["seller_id"]: r for r in db.query("SELECT * FROM sellers")}
+    assert got["C1"]["seller_domain"] == "bahawat.com" and got["C1"]["contact_email"] == "ceo@bahawat.com"
+    assert got["C1"]["domain_by"] == "Hunter (auto)" and got["C1"]["domain_status"] == "found"
+    assert got["C2"]["seller_domain"] == "acme.com" and got["C2"]["contact_email"] == "info@acme.com"
+    assert got["C3"]["email_status"] == "no_website" and got["C3"]["seller_domain"] is None
+    assert got["C4"]["email_status"] is None and got["C5"]["email_status"] is None
+    # nothing is looked up twice: done rows leave both queues
+    assert db.query(f"SELECT seller_id FROM sellers WHERE {emails.waiting_sql()}") == []

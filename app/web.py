@@ -74,6 +74,8 @@ def stats():
                  count(*) FILTER (WHERE email_status = 'found' AND contact_type = 'generic') AS em_person,
                  count(*) FILTER (WHERE email_status = 'found' AND contact_role = 'CEO / founder / owner') AS em_top,
                  count(*) FILTER (WHERE email_status = 'none')                  AS em_none,
+                 count(*) FILTER (WHERE email_status = 'no_website')            AS em_nosite,
+                 count(*) FILTER (WHERE domain_by = 'Hunter (auto)')            AS em_hunter_sites,
                  count(*) FILTER (WHERE email_status = 'error')                 AS em_error,
                  count(*) FILTER (WHERE email_status IS NOT NULL
                                   AND email_checked_at >= now() - interval '1 hour') AS em_hour,
@@ -108,7 +110,7 @@ def stats():
         heartbeat = db.get_state("heartbeat") or {}
         web_state = website.get_state()
         em_state = emails.get_state()
-        em_remaining = db.query_one(f"SELECT count(*) AS n FROM sellers WHERE {emails.eligible_sql()}")["n"]
+        em_remaining = db.query_one(f"SELECT count(*) AS n FROM sellers WHERE {emails.waiting_sql()}")["n"]
         web_remaining = db.query_one(f"SELECT count(*) AS n FROM sellers WHERE {website.eligible_sql()}")["n"]
         discovery = db.get_state("discovery") or {}
         recent = db.query(

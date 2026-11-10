@@ -177,6 +177,8 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
         <div><span>CEO / founder / owner</span><b id="e-top">–</b></div>
         <div><span>General inbox</span><b id="e-person">–</b></div>
         <div><span>No email</span><b id="e-none">–</b></div>
+        <div><span>Websites found by Hunter</span><b id="e-sites">–</b></div>
+        <div><span>No website anywhere</span><b id="e-nosite">–</b></div>
         <div><span>Errors</span><b id="e-error">–</b></div>
         <div><span>Enriched leads waiting</span><b id="e-remaining">–</b></div>
         <div><span>Checked last hour</span><b id="e-hour">–</b></div>
@@ -452,7 +454,7 @@ $("w-rescore").addEventListener("click", () => webControl("rescore",
 $("w-test").addEventListener("click", () => webControl("test", "Check the next 200 sellers, then pause?"));
 
 const EM_MODES = {
-  running:   ["Running", "green", "Looking up one email for every enriched lead with a website, as fast as your Hunter plan allows."],
+  running:   ["Running", "green", "Looking up one email for every enriched lead (by website, or by company name when Serper found no website), as fast as your Hunter plan allows."],
   test:      ["Test batch running", "amber", "Checking a first batch so you can spot-check emails before using searches on everyone."],
   test_done: ["Test batch done", "amber", "Check the results (Download emails CSV), then click Run all."],
   paused:    ["Paused", "red", "Click Run all to continue."],
@@ -479,6 +481,8 @@ function renderEmails(w, t) {
   $("e-top").textContent = fmt(t.em_top);
   $("e-person").textContent = fmt(t.em_person);
   $("e-none").textContent = fmt(t.em_none);
+  $("e-sites").textContent = fmt(t.em_hunter_sites);
+  $("e-nosite").textContent = fmt(t.em_nosite);
   $("e-error").textContent = fmt(t.em_error);
   $("e-remaining").textContent = fmt(w.remaining);
   $("e-hour").textContent = fmt(t.em_hour);
