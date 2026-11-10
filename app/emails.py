@@ -138,7 +138,8 @@ class Hunter:
                 if resp.status_code == 401:
                     raise HunterStop("Hunter rejected the API key (HTTP 401). Check HUNTER_API_KEY in Railway.")
                 if resp.status_code in (402, 403) or (resp.status_code == 429 and any(
-                        w in low for w in ("usage", "quota", "plan", "credits", "limit reached"))):
+                        w in low for w in ("usage", "quota", "plan", "credits", "limit reached", "reached the limit",
+                               "billing period"))):
                     raise HunterStop(f"Hunter stopped the request: the plan's searches may be used up ({text})")
                 if resp.status_code not in (429, 500, 502, 503, 504):
                     # e.g. 400 invalid domain: an answer for this domain, not worth retrying
@@ -188,7 +189,7 @@ class EmailFinder:
     def fetch(self, domains):
         domains = sorted({d for d in domains if d})
         if not domains:
-            return {}
+            return {}, None
         rows = db.query("SELECT domain, results FROM hunter_cache WHERE domain = ANY(%s)", (domains,))
         found = {r["domain"]: r["results"] for r in rows}
         missing = [d for d in domains if d not in found]
@@ -209,16 +210,16 @@ class EmailFinder:
                    ON CONFLICT (domain) DO UPDATE SET results = EXCLUDED.results, fetched_at = now()""",
                 (d, db.jsonb(res)),
             )
-        if stop:
-            raise stop
-        return found
+        return found, stop
 
     def process(self, rows):
-        results = self.fetch(r["seller_domain"] for r in rows)
+        results, stop = self.fetch(r["seller_domain"] for r in rows)
         outcome = {}
         for r in rows:
             domain = r["seller_domain"]
             res = results.get(domain)
+            if res is None and stop:
+                continue  # Hunter stopped (key/quota): leave it for later, no attempt counted
             if res is None:
                 db.execute(
                     """UPDATE sellers SET email_attempts = email_attempts + 1,
@@ -255,6 +256,9 @@ class EmailFinder:
                 },
             )
             outcome[r["seller_id"]] = status
+        if stop:
+            stop.outcome = outcome
+            raise stop
         return outcome
 
     def run_forever(self):
@@ -274,7 +278,8 @@ class EmailFinder:
                         continue
                 rows = db.query(
                     f"""SELECT seller_id, seller_domain FROM sellers WHERE {eligible_sql()}
-                        ORDER BY (status = 'enriched') DESC, (website_status = 'found') DESC,
+                        ORDER BY EXISTS (SELECT 1 FROM hunter_cache h WHERE h.domain = seller_domain) DESC,
+                                 (status = 'enriched') DESC, (website_status = 'found') DESC,
                                  ratings_365d DESC NULLS LAST, domain_at
                         LIMIT %s""",
                     (limit,),

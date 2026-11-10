@@ -153,3 +153,17 @@ def test_dashboard(monkeypatch):
     assert client.post("/api/emails", json={"action": "run"}).json()["mode"] == "running"
     assert client.post("/api/emails", json={"action": "rescore"}).json()["reset"] == 0
     assert "contact_email" in client.get("/export.csv", params={"scope": "emails"}).text
+
+
+def test_quota_stop_keeps_saved_results():
+    add("S1", "saved.com")
+    add("S2", "new.com")
+    db.execute("INSERT INTO hunter_cache (domain, results) VALUES ('saved.com', %s)",
+               (db.jsonb({"emails": [e("ceo@saved.com", position="CEO")], "total": 1}),))
+    quota = (429, {"errors": [{"details": "You've reached the limit for the number of searches per billing period"}]})
+    finder, _ = make({}, fail=quota)
+    with pytest.raises(emails.HunterStop):
+        finder.process(db.query("SELECT seller_id, seller_domain FROM sellers"))
+    rows = {r["seller_id"]: r for r in db.query("SELECT * FROM sellers")}
+    assert rows["S1"]["contact_email"] == "ceo@saved.com"
+    assert rows["S2"]["email_status"] is None and rows["S2"]["email_attempts"] == 0
