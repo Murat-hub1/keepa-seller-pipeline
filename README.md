@@ -31,8 +31,9 @@ One process (`python main.py`) runs two things:
 3. **Email finder** (Hunter.io Domain Search, uses Hunter searches): for every
    enriched seller (Total leads processed) with a website, one email per domain:
    the decision maker (CEO/founder/owner/president), otherwise an info@-style inbox (`EMAIL_ALLOW_GENERIC=false` for decision makers
-   only). Other executives and staff are never picked. Enriched leads with no verified
-   website from Serper are searched by company name (brand, then business name);
+   only). Other executives and staff are never picked. With `EMAIL_COMPANY_SEARCH=true`
+   (off by default), enriched leads with no verified website from Serper are
+   searched by company name (brand, then business name);
    Hunter's website is kept only if it passes the website finder's 85+ name check. One search per
    domain (two for big companies), cached in `hunter_cache`. Starts with a
    100-website test batch, then waits for **Run all** on the dashboard.

@@ -454,7 +454,7 @@ $("w-rescore").addEventListener("click", () => webControl("rescore",
 $("w-test").addEventListener("click", () => webControl("test", "Check the next 200 sellers, then pause?"));
 
 const EM_MODES = {
-  running:   ["Running", "green", "Looking up one email for every enriched lead (by website, or by company name when Serper found no website), as fast as your Hunter plan allows."],
+  running:   ["Running", "green", "Looking up one email for every enriched lead with a website, as fast as your Hunter plan allows."],
   test:      ["Test batch running", "amber", "Checking a first batch so you can spot-check emails before using searches on everyone."],
   test_done: ["Test batch done", "amber", "Check the results (Download emails CSV), then click Run all."],
   paused:    ["Paused", "red", "Click Run all to continue."],

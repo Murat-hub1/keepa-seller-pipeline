@@ -213,6 +213,8 @@ def company_eligible_sql():
 
 
 def waiting_sql():
+    if not config.EMAIL_COMPANY_SEARCH:
+        return f"({eligible_sql()})"
     return f"(({eligible_sql()}) OR ({company_eligible_sql()}))"
 
 
@@ -405,7 +407,7 @@ class EmailFinder:
                     (limit,),
                 )
                 by_company = False
-                if not rows:
+                if not rows and config.EMAIL_COMPANY_SEARCH:
                     rows = db.query(
                         f"""SELECT seller_id, seller_name, top_brand, business_name FROM sellers
                             WHERE {company_eligible_sql()}

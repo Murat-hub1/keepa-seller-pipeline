@@ -220,7 +220,8 @@ def test_rate_limit_waits_instead_of_pausing():
         Hunter("key", per_second=1000, session=quota, sleep=lambda x: None).lookup("y.com")
 
 
-def test_company_name_search_for_leads_without_website():
+def test_company_name_search_for_leads_without_website(monkeypatch):
+    monkeypatch.setattr(config, "EMAIL_COMPANY_SEARCH", True)
     class Co(FakeSession):
         def get(self, url, params, timeout):
             name = params.get("company") or params.get("domain")
@@ -254,4 +255,11 @@ def test_company_name_search_for_leads_without_website():
     assert got["C3"]["email_status"] == "no_website" and got["C3"]["seller_domain"] is None
     assert got["C4"]["email_status"] is None and got["C5"]["email_status"] is None
     # nothing is looked up twice: done rows leave both queues
+    assert db.query(f"SELECT seller_id FROM sellers WHERE {emails.waiting_sql()}") == []
+
+
+def test_company_search_off_by_default():
+    assert config.EMAIL_COMPANY_SEARCH is False
+    db.execute("""INSERT INTO sellers (seller_id, status, seller_name, website_status)
+                  VALUES ('Z1', 'enriched', 'Zed', 'no_match')""")
     assert db.query(f"SELECT seller_id FROM sellers WHERE {emails.waiting_sql()}") == []

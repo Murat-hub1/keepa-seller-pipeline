@@ -106,6 +106,8 @@ HUNTER_API_KEY = _find_key("HUNTER")
 HUNTER_VARS_SEEN = sorted(k for k in os.environ if "HUNTER" in k.upper())
 HUNTER_CONCURRENCY = _env("HUNTER_CONCURRENCY", 5)
 HUNTER_PER_SECOND = _env("HUNTER_PER_SECOND", 7)        # Hunter allows 15/s AND 500/min: 7/s = 420/min
+# Search Hunter by company name for enriched leads Serper found no website for. Off by default.
+EMAIL_COMPANY_SEARCH = _env("EMAIL_COMPANY_SEARCH", False)
 EMAIL_ALLOW_GENERIC = _env("EMAIL_ALLOW_GENERIC", True)  # info@/sales@ when no person is found
 EMAIL_BATCH = _env("EMAIL_BATCH", 25)
 EMAIL_TEST_SIZE = _env("EMAIL_TEST_SIZE", 100)          # first run checks this many, then waits for "Run all"
