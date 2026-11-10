@@ -200,3 +200,21 @@ def test_auto_resume_after_credit_stop_but_not_after_manual_pause(monkeypatch):
     st.update(last_error="x", last_error_at=old)
     db.set_state("emails", st)
     assert not emails.auto_resume_due(emails.get_state())
+
+
+def test_rate_limit_waits_instead_of_pausing():
+    class Flaky(FakeSession):
+        def get(self, url, params, timeout):
+            self.calls.append((params["domain"], params.get("seniority")))
+            if len(self.calls) == 1:
+                return FakeResp(403, {"errors": [{"id": "too_many_requests", "code": 403,
+                                                  "details": "Rate limit reached. Please spread your requests"}]})
+            return FakeResp(200, {"data": {"emails": [e("ceo@x.com", position="CEO")]}, "meta": {"results": 1}})
+    s = Flaky({})
+    h = Hunter("key", per_second=1000, session=s, sleep=lambda x: None)
+    assert h.lookup("x.com")["emails"][0]["value"] == "ceo@x.com" and len(s.calls) == 2
+
+    quota = FakeSession({}, fail=(429, {"errors": [{"id": "too_many_requests", "details":
+            "You've reached the limit for the number of searches per billing period included in your plan."}]}))
+    with pytest.raises(emails.HunterStop):
+        Hunter("key", per_second=1000, session=quota, sleep=lambda x: None).lookup("y.com")

@@ -132,10 +132,24 @@ class Hunter:
                 low = text.lower()
                 if resp.status_code == 401:
                     raise HunterStop("Hunter rejected the API key (HTTP 401). Check HUNTER_API_KEY in Railway.")
-                if resp.status_code in (402, 403) or (resp.status_code == 429 and any(
-                        w in low for w in ("usage", "quota", "plan", "credits", "limit reached", "reached the limit",
-                               "billing period"))):
-                    raise HunterStop(f"Hunter stopped the request: the plan's searches may be used up ({text})")
+                rate_limited = "rate limit" in low or "spread your requests" in low
+                out_of_searches = any(w in low for w in ("billing period", "searches per", "usage", "quota",
+                                                         "credits", "upgrade", "included in your plan"))
+                if rate_limited and not out_of_searches:
+                    # Too fast (Hunter: 15/s and 500/min): every thread backs off, then retries.
+                    with self._lock:
+                        self._next = max(self._next, time.monotonic() + 15)
+                    err = f"rate limit (HTTP {resp.status_code})"
+                    log.warning("Hunter rate limit reached; slowing down")
+                    if attempt == 5:
+                        raise RuntimeError(f"Hunter failed after retries ({err})")
+                    self._sleep(max(delay, 15))
+                    delay = min(delay * 2, 60)
+                    continue
+                if resp.status_code in (402, 403, 429) and out_of_searches:
+                    raise HunterStop(f"Hunter says the plan's searches are used up ({text})")
+                if resp.status_code in (402, 403):
+                    raise HunterStop(f"Hunter refused the request (HTTP {resp.status_code}): {text}")
                 if resp.status_code not in (429, 500, 502, 503, 504):
                     # e.g. 400 invalid domain: an answer for this domain, not worth retrying
                     return {"emails": [], "total": 0, "organization": None, "error": f"HTTP {resp.status_code}: {text}"}

@@ -105,7 +105,7 @@ WEBSITE_TEST_SIZE = _env("WEBSITE_TEST_SIZE", 200)       # first run checks this
 HUNTER_API_KEY = _find_key("HUNTER")
 HUNTER_VARS_SEEN = sorted(k for k in os.environ if "HUNTER" in k.upper())
 HUNTER_CONCURRENCY = _env("HUNTER_CONCURRENCY", 5)
-HUNTER_PER_SECOND = _env("HUNTER_PER_SECOND", 10)       # Hunter allows 15/s for Domain Search
+HUNTER_PER_SECOND = _env("HUNTER_PER_SECOND", 7)        # Hunter allows 15/s AND 500/min: 7/s = 420/min
 EMAIL_ALLOW_GENERIC = _env("EMAIL_ALLOW_GENERIC", True)  # info@/sales@ when no person is found
 EMAIL_BATCH = _env("EMAIL_BATCH", 25)
 EMAIL_TEST_SIZE = _env("EMAIL_TEST_SIZE", 100)          # first run checks this many, then waits for "Run all"
