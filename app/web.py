@@ -71,7 +71,7 @@ def stats():
                  count(*) FILTER (WHERE website_status IS NOT NULL
                                   AND website_checked_at >= now() - interval '1 hour') AS web_hour,
                  count(*) FILTER (WHERE email_status = 'found')                 AS em_found,
-                 count(*) FILTER (WHERE email_status = 'found' AND contact_type <> 'generic') AS em_person,
+                 count(*) FILTER (WHERE email_status = 'found' AND contact_type = 'generic') AS em_person,
                  count(*) FILTER (WHERE email_status = 'found' AND contact_role = 'CEO / founder / owner') AS em_top,
                  count(*) FILTER (WHERE email_status = 'none')                  AS em_none,
                  count(*) FILTER (WHERE email_status = 'error')                 AS em_error,

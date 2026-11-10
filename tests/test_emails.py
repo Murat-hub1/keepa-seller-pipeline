@@ -27,7 +27,11 @@ def test_pick_prefers_decision_makers():
         e("vp@acme.com", position="VP Sales", seniority="executive", confidence=99),
     ])
     assert found["value"] == "bob@acme.com" and found["tier"] == 0
-    assert pick_email([e("vp@a.com", position="VP Sales"), e("j@a.com", position="Analyst")])["value"] == "vp@a.com"
+    # other executives are not decision makers: a general inbox wins over them
+    assert pick_email([e("vp@a.com", position="VP Sales", seniority="executive"), e("info@a.com", "generic")])["value"] == "info@a.com"
+    assert pick_email([e("cfo@a.com", position="CFO", seniority="executive")]) is None
+    assert pick_email([e("v@a.com", position="Vice President, Sales")]) is None
+    assert pick_email([e("p@a.com", position="President")])["value"] == "p@a.com"
     assert pick_email([e("x@a.com", position="CEO", status="invalid"), e("info@a.com", "generic")])["value"] == "info@a.com"
     # senior staff and other named people are never picked: a general inbox wins over them
     assert pick_email([e("jane@a.com", position="Marketing Manager", seniority="senior"),

@@ -175,7 +175,7 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
       <div class="web-stats">
         <div><span>Emails found</span><b id="e-found">–</b></div>
         <div><span>CEO / founder / owner</span><b id="e-top">–</b></div>
-        <div><span>Any executive</span><b id="e-person">–</b></div>
+        <div><span>General inbox</span><b id="e-person">–</b></div>
         <div><span>No email</span><b id="e-none">–</b></div>
         <div><span>Errors</span><b id="e-error">–</b></div>
         <div><span>Websites waiting</span><b id="e-remaining">–</b></div>
@@ -468,7 +468,7 @@ function renderEmails(w, t) {
     let text = desc;
     if (w.mode === "test" || w.mode === "test_done") text += ` (${fmt(w.test_checked)} of ${fmt(w.test_size)} checked)`;
     if (w.last_error && w.mode === "paused") text = "Stopped: " + w.last_error;
-    $("em-desc").textContent = `${text} · One email per website: CEO/founder/owner, then other executives${w.allow_generic ? ", then an info@-style inbox" : " only"}`;
+    $("em-desc").textContent = `${text} · One email per website: the decision maker (CEO/founder/owner/president)${w.allow_generic ? ", otherwise an info@-style inbox" : " only"}`;
     $("e-run").disabled = w.mode === "running";
     $("e-pause").disabled = w.mode === "paused";
     ["e-test", "e-rescore"].forEach(id => $(id).disabled = false);

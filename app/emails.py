@@ -4,8 +4,8 @@ For each domain the seller's website is on (found by Serper or entered by the te
 1. Domain Search without filters (up to 10 emails, ~1 credit).
 2. Only when Hunter knows more than 10 emails for the domain and none of the first 10
    is a decision maker: one more search filtered to executives.
-3. Pick one email: CEO/founder/owner/president > other executives (C-level, VP,
-   director, head) > a generic inbox (info@, sales@, ...). Other staff are never picked.
+3. Pick one email: a decision maker (CEO, founder, owner, president, managing
+   director, principal) > a generic inbox (info@, sales@, ...). Nobody else is picked.
    Within a tier, Hunter-verified "valid" beats the rest, then higher confidence.
    Emails Hunter marks invalid are never picked.
 
@@ -29,11 +29,8 @@ log = logging.getLogger("emails")
 HUNTER_URL = "https://api.hunter.io/v2/domain-search"
 
 TOP_ROLES = re.compile(
-    r"\b(ceo|chief executive|founder|co ?founder|owner|co ?owner|president|managing director|"
+    r"\b(ceo|chief executive|founder|co ?founder|owner|co ?owner|(?<!vice )(?<!vp )president|managing director|"
     r"principal|proprietor|managing partner|managing member)\b")
-EXEC_ROLES = re.compile(
-    r"\b(chief|c[eotfmr]o|vp|vice president|director|head of|head|partner|general manager|gm|"
-    r"cmo|coo|cfo|cto|evp|svp)\b")
 GOOD_GENERIC = ("info", "hello", "contact", "sales", "hi", "team", "office", "admin", "inquiries",
                 "enquiries", "business", "wholesale", "partners", "partnerships", "marketing", "support")
 BAD_GENERIC = ("noreply", "no-reply", "donotreply", "do-not-reply", "abuse", "postmaster", "privacy",
@@ -61,9 +58,7 @@ def tier(e):
     if e.get("type") != "generic":
         if TOP_ROLES.search(pos):
             return 0
-        if seniority == "executive" or EXEC_ROLES.search(pos):
-            return 1
-        return None  # senior staff and other named people are not wanted
+        return None  # only decision makers; other executives and staff are not wanted
     if not config.EMAIL_ALLOW_GENERIC:
         return None
     return 4 if local in GOOD_GENERIC or any(local.startswith(g) for g in GOOD_GENERIC) else 5
@@ -84,7 +79,7 @@ def pick_email(emails):
     return dict(best[4], tier=best[0])
 
 
-TIER_LABELS = {0: "CEO / founder / owner", 1: "executive", 4: "general inbox", 5: "other inbox"}
+TIER_LABELS = {0: "CEO / founder / owner", 4: "general inbox", 5: "other inbox"}
 
 
 class Hunter:
@@ -155,7 +150,7 @@ class Hunter:
         first = self.domain_search(domain)
         emails = list(first["emails"])
         best = pick_email(emails)
-        if first.get("total", 0) > len(emails) and (best is None or best["tier"] > 1):
+        if first.get("total", 0) > len(emails) and (best is None or best["tier"] > 0):
             more = self.domain_search(domain, seniority="executive")
             seen = {e["value"] for e in emails}
             emails += [e for e in more["emails"] if e["value"] not in seen]
