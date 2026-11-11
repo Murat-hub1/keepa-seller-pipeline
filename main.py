@@ -24,6 +24,19 @@ def start_worker():
         log.error(msg)
         STARTUP_ERRORS.append(msg)
         return
+    problem = db.check_connection()
+    if problem:
+        msg = f"Can't connect to the database (DATABASE_URL): {problem}"
+        log.error(msg)
+        STARTUP_ERRORS.append(msg)
+        return
+    if config.OLD_DATABASE_URL:
+        problem = db.check_connection(config.OLD_DATABASE_URL)
+        if problem:
+            msg = f"Can't connect to the old database (OLD_DATABASE_URL): {problem}"
+            log.error(msg)
+            STARTUP_ERRORS.append(msg)
+            return
     try:
         db.init_schema()
     except Exception as exc:

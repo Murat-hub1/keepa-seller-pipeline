@@ -160,6 +160,36 @@ def pool():
     return _pool
 
 
+def describe_url(url):
+    """Host, port, user and database of a connection string, never the password."""
+    try:
+        from psycopg.conninfo import conninfo_to_dict
+        d = conninfo_to_dict(url)
+        return f"host={d.get('host')} port={d.get('port') or 5432} user={d.get('user')} db={d.get('dbname')}"
+    except Exception as exc:
+        return f"(the connection string can't be read: {type(exc).__name__})"
+
+
+def check_connection(url=None):
+    """One direct connection attempt with a short timeout, to surface the real error."""
+    import psycopg
+    url = _normalize_url(url or config.DATABASE_URL)
+    try:
+        with psycopg.connect(url, connect_timeout=15) as conn:
+            conn.execute("SELECT 1")
+        return None
+    except Exception as exc:
+        msg = str(exc).strip().replace("\n", " ")
+        try:
+            from psycopg.conninfo import conninfo_to_dict
+            pw = conninfo_to_dict(url).get("password")
+            if pw:
+                msg = msg.replace(pw, "***")
+        except Exception:
+            pass
+        return f"{msg[:400]} [{describe_url(url)}]"
+
+
 def init_schema():
     with pool().connection() as conn:
         conn.execute(SCHEMA)

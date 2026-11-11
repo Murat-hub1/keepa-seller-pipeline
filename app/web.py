@@ -48,6 +48,9 @@ def health():
 @app.get("/api/stats")
 def stats():
     problems, warnings = list(STARTUP_ERRORS), []
+    if STARTUP_ERRORS:
+        # The worker didn't start: report why right away instead of waiting on the database.
+        return JSONResponse({"health": "red", "problems": problems, "warnings": []})
     moving = migrate.status_message()
     if moving:
         return JSONResponse({"health": "amber", "problems": problems, "warnings": [moving]})
