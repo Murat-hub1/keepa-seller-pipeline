@@ -182,6 +182,10 @@ def stats():
         "heartbeat_age": hb_age,
         "discovery": disc,
         "recent": recent,
+        "database": {
+            "host": db.describe_url(config.DATABASE_URL).split(" ")[0].replace("host=", ""),
+            "migration": db.get_state("migration"),
+        },
         "websites": {
             "enabled": bool(config.SERPER_API_KEY),
             "vars_seen": config.SERPER_VARS_SEEN,

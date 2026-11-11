@@ -392,6 +392,7 @@ async function loadStats() {
 
   const spent = hb.spent || {};
   const rows = [
+    ["Database", d.database ? `${d.database.host}${d.database.migration && d.database.migration.status === "done" ? " (moved " + new Date(d.database.migration.finished_at).toLocaleString() + ")" : ""}` : "–"],
     ["Stage", hb.stage || "–"],
     ["Parallel lanes", hb.lanes ? `${hb.lanes} (auto from ${fmt(hb.refill_rate)} Keepa tokens/min)` : "–"],
     ["Last heartbeat", ago(d.heartbeat_age)],
