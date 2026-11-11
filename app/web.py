@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Stre
 from pydantic import BaseModel
 
 from app import config, db
-from app import emails, website
+from app import emails, migrate, website
 
 STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="Lead Pipeline", docs_url=None, redoc_url=None, openapi_url=None)
@@ -48,6 +48,9 @@ def health():
 @app.get("/api/stats")
 def stats():
     problems, warnings = list(STARTUP_ERRORS), []
+    moving = migrate.status_message()
+    if moving:
+        return JSONResponse({"health": "amber", "problems": problems, "warnings": [moving]})
     try:
         totals = db.query_one(
             """SELECT

@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -121,6 +122,15 @@ CREATE TABLE IF NOT EXISTS pipeline_state (
     value      jsonb NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Supabase exposes tables in "public" through its web API: Row Level Security with no
+-- policies blocks that API completely. The app connects as the database owner, so it is
+-- not affected. (Harmless on any other Postgres.)
+ALTER TABLE sellers        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE keyword_cache  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE serper_cache   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hunter_cache   ENABLE ROW LEVEL SECURITY;
+ALTER TABLE pipeline_state ENABLE ROW LEVEL SECURITY;
 """
 
 _pool = None
@@ -136,10 +146,14 @@ def pool():
     if _pool is None:
         if not config.DATABASE_URL:
             raise RuntimeError("DATABASE_URL is not set")
+        url = _normalize_url(config.DATABASE_URL)
+        # Supabase's session pooler allows only a small number of connections per project.
+        default_max = 10 if "pooler.supabase.com" in url else 40
         _pool = ConnectionPool(
-            _normalize_url(config.DATABASE_URL),
+            url,
             min_size=1,
-            max_size=40,
+            max_size=int(os.environ.get("DB_POOL_MAX") or default_max),
+            timeout=120,
             kwargs={"row_factory": dict_row, "autocommit": True},
             open=True,
         )

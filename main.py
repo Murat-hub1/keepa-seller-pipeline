@@ -5,7 +5,7 @@ import threading
 
 import uvicorn
 
-from app import config, db
+from app import config, db, migrate
 from app.hero import HeroKeyword
 from app.keepa import Keepa
 from app.emails import EmailFinder, Hunter
@@ -29,6 +29,15 @@ def start_worker():
     except Exception as exc:
         msg = f"Can't set up the database: {exc}"
         log.error(msg)
+        STARTUP_ERRORS.append(msg)
+        return
+    try:
+        if migrate.needed():
+            migrate.run()
+    except Exception as exc:
+        migrate.STATUS.update(state="failed", error=str(exc))
+        msg = f"Moving data to the new database failed (nothing was deleted; it retries on the next deploy): {exc}"
+        log.exception(msg)
         STARTUP_ERRORS.append(msg)
         return
     keepa = Keepa(config.KEEPA_API_KEY, domain=config.KEEPA_DOMAIN)

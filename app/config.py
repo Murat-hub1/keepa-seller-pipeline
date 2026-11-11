@@ -24,6 +24,8 @@ def _env(name, default):
 KEEPA_API_KEY = _env("KEEPA_API_KEY", "")
 OPENAI_API_KEY = _env("OPENAI_API_KEY", "")
 DATABASE_URL = _env("DATABASE_URL", "")
+# Only while moving databases: the old database to copy everything from (see app/migrate.py).
+OLD_DATABASE_URL = _env("OLD_DATABASE_URL", "")
 
 # --- Marketplace ------------------------------------------------------------
 KEEPA_DOMAIN = _env("KEEPA_DOMAIN", 1)  # 1 = Amazon.com

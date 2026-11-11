@@ -100,3 +100,12 @@ from sellers where domain_status = 'found';
 - `app/emails.py`: email finder (Hunter Domain Search, picking one email per domain)
 - `app/web.py`, `app/static/index.html`: Dashboard and Domain Finder
 - `tests/`: tests with a fake Keepa (`TEST_DATABASE_URL=... pytest`)
+
+## Moving the database to Supabase
+
+1. Supabase → **Connect** → **Session pooler** → copy the URI, put in the password.
+2. Railway app service → Variables:
+   `OLD_DATABASE_URL` = `${{Postgres.DATABASE_URL}}` and `DATABASE_URL` = the Supabase URI.
+3. On the next start the app copies every table (`app/migrate.py`), checks row counts,
+   records `migration` in `pipeline_state` and then starts the worker. It runs once.
+4. After a few days of normal running, delete `OLD_DATABASE_URL` and the Railway Postgres.
