@@ -185,6 +185,7 @@ def stats():
         "database": {
             "host": db.describe_url(config.DATABASE_URL).split(" ")[0].replace("host=", ""),
             "migration": db.get_state("migration"),
+            "views": db.VIEWS_STATUS,
         },
         "websites": {
             "enabled": bool(config.SERPER_API_KEY),

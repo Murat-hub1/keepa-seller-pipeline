@@ -133,6 +133,112 @@ ALTER TABLE hunter_cache   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pipeline_state ENABLE ROW LEVEL SECURITY;
 """
 
+
+VIEWS = """
+-- Easy views for browsing in the Supabase Table Editor. Rebuilt on every start.
+-- security_invoker: the views follow the tables' Row Level Security, so Supabase's
+-- public web API can't read them either.
+DROP VIEW IF EXISTS v_guide, v_enriched_leads, v_leads_with_email, v_leads_need_website, v_leads;
+
+CREATE VIEW v_leads WITH (security_invoker = on) AS
+SELECT
+    CASE status
+        WHEN 'discovered'  THEN '1. Found (no details yet)'
+        WHEN 'detailed'    THEN '2. Details fetched'
+        WHEN 'enriching'   THEN '3. Being enriched now'
+        WHEN 'enriched'    THEN '4. Enriched'
+        WHEN 'no_products' THEN 'Skipped: no products on Amazon'
+        WHEN 'failed'      THEN 'Skipped: enrichment failed'
+        WHEN 'not_brand'   THEN 'Skipped: not a brand'
+        WHEN 'not_found'   THEN 'Skipped: seller gone from Keepa'
+        ELSE status END                                        AS lead_stage,
+    seller_name, top_brand AS brand, business_name,
+    seller_domain                                              AS website,
+    CASE WHEN domain_status = 'found' THEN coalesce(domain_by, 'team')
+         WHEN domain_status = 'not_found' THEN 'Team: no website'
+         WHEN website_status = 'no_match' THEN 'Serper: no verified match'
+         WHEN website_status IS NULL THEN 'Not searched yet'
+         ELSE website_status END                               AS website_source,
+    contact_email                                              AS email,
+    CASE email_status
+        WHEN 'found'      THEN coalesce(contact_role, 'found')
+        WHEN 'none'       THEN 'Hunter: no decision maker or inbox'
+        WHEN 'no_website' THEN 'Hunter: no website found'
+        WHEN 'error'      THEN 'Hunter: error'
+        ELSE CASE WHEN seller_domain IS NULL THEN 'Needs a website first' ELSE 'Not looked up yet' END
+    END                                                        AS email_result,
+    contact_name, contact_position,
+    hero_keyword, competitor_1, competitor_2, seller_position AS seller_rank_in_top_20,
+    best_title AS best_product, best_product_url, best_monthly_sold,
+    phone, email AS keepa_email, address, city, state, zip,
+    ratings_365d, ratings_lifetime, buy_box_pct, storefront_asins,
+    storefront_url, products_url,
+    seller_id, status, website_status, domain_status, email_status,
+    processed_at AS enriched_at, detailed_at, discovered_at
+FROM sellers;
+
+CREATE VIEW v_enriched_leads WITH (security_invoker = on) AS
+SELECT * FROM v_leads WHERE status = 'enriched';
+
+CREATE VIEW v_leads_with_email WITH (security_invoker = on) AS
+SELECT * FROM v_leads WHERE status = 'enriched' AND email_status = 'found';
+
+CREATE VIEW v_leads_need_website WITH (security_invoker = on) AS
+SELECT * FROM v_leads WHERE status = 'enriched' AND website IS NULL AND domain_status IS NULL;
+
+CREATE VIEW v_guide WITH (security_invoker = on) AS
+WITH meanings(field, value, meaning, sort) AS (VALUES
+    ('status', 'discovered',  'Found by Keepa Seller Finder, details not fetched yet', 1),
+    ('status', 'detailed',    'Name, address, brand fetched; waiting for enrichment', 2),
+    ('status', 'enriching',   'Being enriched right now', 3),
+    ('status', 'enriched',    'Done: best product, hero keyword, competitors', 4),
+    ('status', 'no_products', 'Skipped: Keepa shows no products for this seller', 5),
+    ('status', 'failed',      'Skipped: enrichment failed 3 times', 6),
+    ('status', 'not_brand',   'Skipped: all its brands are Generic (not a brand)', 7),
+    ('status', 'not_found',   'Skipped: Keepa no longer has this seller', 8),
+    ('website_status', 'found',    'Serper found a verified website (score 85+)', 1),
+    ('website_status', 'no_match', 'Serper searched, no verified website', 2),
+    ('website_status', 'error',    'Serper search failed 3 times', 3),
+    ('website_status', 'no_name',  'No brand or business name to search', 4),
+    ('website_status', NULL,       'Not searched by Serper yet', 5),
+    ('domain_status', 'found',     'Website known (Serper, Hunter or team)', 1),
+    ('domain_status', 'not_found', 'Team marked: no website', 2),
+    ('domain_status', NULL,        'No website yet', 3),
+    ('email_status', 'found',      'Email found (decision maker or general inbox)', 1),
+    ('email_status', 'none',       'Hunter: no decision maker or general inbox', 2),
+    ('email_status', 'no_website', 'Hunter: no website found by company name', 3),
+    ('email_status', 'error',      'Hunter lookup failed 3 times', 4),
+    ('email_status', NULL,         'Not looked up yet (needs a website, enriched leads only)', 5),
+    ('contact_role', 'CEO / founder / owner', 'Email belongs to a decision maker', 1),
+    ('contact_role', 'general inbox', 'info@, sales@, hello@ ... (no decision maker found)', 2),
+    ('contact_role', 'other inbox',   'Another shared inbox', 3)
+),
+counts AS (
+    SELECT 'status' AS field, status AS value, count(*) AS n FROM sellers GROUP BY 2
+    UNION ALL SELECT 'website_status', website_status, count(*) FROM sellers GROUP BY 2
+    UNION ALL SELECT 'domain_status', domain_status, count(*) FROM sellers GROUP BY 2
+    UNION ALL SELECT 'email_status', email_status, count(*) FROM sellers GROUP BY 2
+    UNION ALL SELECT 'contact_role', contact_role, count(*) FROM sellers WHERE contact_role IS NOT NULL GROUP BY 2
+)
+SELECT m.field AS column_name, coalesce(m.value, '(empty)') AS value_to_filter, m.meaning,
+       coalesce(c.n, 0) AS sellers
+FROM meanings m LEFT JOIN counts c ON c.field = m.field AND c.value IS NOT DISTINCT FROM m.value
+ORDER BY m.field, m.sort;
+
+COMMENT ON VIEW v_leads IS 'All sellers with easy column names. See v_guide for every filter value.';
+COMMENT ON VIEW v_enriched_leads IS 'Enriched leads only (Total leads processed).';
+COMMENT ON VIEW v_leads_with_email IS 'Enriched leads that have an email.';
+COMMENT ON VIEW v_leads_need_website IS 'Enriched leads with no website yet (for the team).';
+COMMENT ON VIEW v_guide IS 'Every value of each status column, what it means, and how many sellers have it.';
+COMMENT ON COLUMN sellers.status IS 'discovered, detailed, enriching, enriched, no_products, failed, not_brand, not_found (see v_guide)';
+COMMENT ON COLUMN sellers.website_status IS 'found, no_match, error, no_name, or empty = not searched (see v_guide)';
+COMMENT ON COLUMN sellers.domain_status IS 'found, not_found, or empty (see v_guide)';
+COMMENT ON COLUMN sellers.email_status IS 'found, none, no_website, error, or empty = not looked up (see v_guide)';
+COMMENT ON COLUMN sellers.seller_domain IS 'The seller website used for emails (Serper, Hunter or team)';
+COMMENT ON COLUMN sellers.contact_email IS 'Email from Hunter: decision maker, else general inbox';
+"""
+
+VIEWS_STATUS = {"ok": None, "error": None}
 _pool = None
 
 
@@ -193,6 +299,13 @@ def check_connection(url=None):
 def init_schema():
     with pool().connection() as conn:
         conn.execute(SCHEMA)
+    try:
+        with pool().connection() as conn:
+            conn.execute(VIEWS)
+        VIEWS_STATUS["ok"], VIEWS_STATUS["error"] = True, None
+    except Exception as exc:  # views are a convenience; never block the pipeline on them
+        VIEWS_STATUS["ok"], VIEWS_STATUS["error"] = False, str(exc)[:300]
+        log.warning("Couldn't create the browsing views: %s", exc)
     log.info("Database schema ready")
 
 

@@ -109,3 +109,10 @@ from sellers where domain_status = 'found';
 3. On the next start the app copies every table (`app/migrate.py`), checks row counts,
    records `migration` in `pipeline_state` and then starts the worker. It runs once.
 4. After a few days of normal running, delete `OLD_DATABASE_URL` and the Railway Postgres.
+
+## Browsing in Supabase
+
+Table Editor → views (rebuilt on every start, read-only):
+- `v_guide`: every value of each status column, what it means, how many sellers have it.
+- `v_leads`: all sellers with easy column names and plain-language stages.
+- `v_enriched_leads`, `v_leads_with_email`, `v_leads_need_website`: ready-made filters.
