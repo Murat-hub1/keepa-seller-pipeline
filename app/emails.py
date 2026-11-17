@@ -180,7 +180,7 @@ class Hunter:
 
 
 # ------------------------------------------------------------------ runner
-DEFAULT_STATE = {"mode": "test", "test_size": config.EMAIL_TEST_SIZE, "test_checked": 0, "credits_used": 0,
+DEFAULT_STATE = {"mode": "running", "test_size": config.EMAIL_TEST_SIZE, "test_checked": 0, "credits_used": 0,
                  "last_error": None, "last_error_at": None}
 
 

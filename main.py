@@ -6,6 +6,7 @@ import threading
 import uvicorn
 
 from app import config, db, migrate
+from app.ai import AIFinder
 from app.hero import HeroKeyword
 from app.keepa import Keepa
 from app.emails import EmailFinder, Hunter
@@ -71,6 +72,10 @@ def start_worker():
         threading.Thread(target=EmailFinder(hunter).run_forever, daemon=True, name="emails").start()
     else:
         log.warning("HUNTER_API_KEY not set: email finder is off")
+
+    # Step 5: hero keyword + competitors with ChatGPT, after the email is found.
+    threading.Thread(target=AIFinder(HeroKeyword(config.OPENAI_API_KEY, config.OPENAI_MODEL)).run_forever,
+                     daemon=True, name="ai").start()
 
 
 if __name__ == "__main__":

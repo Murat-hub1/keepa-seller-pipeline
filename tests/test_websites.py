@@ -99,7 +99,7 @@ def clean_db():
 def add_seller(sid, name, brand, business, domain_status=None):
     db.execute(
         """INSERT INTO sellers (seller_id, status, detailed_at, seller_name, top_brand, business_name, domain_status)
-           VALUES (%s, 'detailed', now(), %s, %s, %s, %s)""",
+           VALUES (%s, 'enriched', now(), %s, %s, %s, %s)""",
         (sid, name, brand, business, domain_status),
     )
 
@@ -147,7 +147,7 @@ def test_runner_test_mode_and_stop_on_bad_key(monkeypatch):
     monkeypatch.setattr(config, "SERPER_API_KEY", "key")
     for i in range(5):
         add_seller(f"T{i}", f"Brand{i}", f"Brand{i}", None)
-    db.set_state("websites", dict(website.DEFAULT_STATE, test_size=3))
+    db.set_state("websites", dict(website.DEFAULT_STATE, mode="test", test_size=3))
     finder, session = make_finder({})
 
     # one loop step: run_forever processes one batch per iteration; drive it by hand
@@ -179,7 +179,7 @@ def test_dashboard_endpoints(monkeypatch):
     add_seller("D1", "Bahawat", "Bahawat", None)
     client = TestClient(web.app)
     s = client.get("/api/stats").json()
-    assert s["websites"]["enabled"] and s["websites"]["mode"] == "test" and s["websites"]["remaining"] == 1
+    assert s["websites"]["enabled"] and s["websites"]["mode"] == "running" and s["websites"]["remaining"] == 1
     assert client.post("/api/websites", json={"action": "run"}).json()["mode"] == "running"
     assert client.post("/api/websites", json={"action": "pause"}).json()["mode"] == "paused"
     assert client.post("/api/websites", json={"action": "nope"}).status_code == 400

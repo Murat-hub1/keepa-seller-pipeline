@@ -38,7 +38,7 @@ def is_generic(value):
 def auto_lanes(refill_rate):
     """One lane per ~20 tokens/min: each enrichment takes a few seconds of API calls,
     so a bigger Keepa plan needs more sellers in flight to use every token."""
-    return max(1, min(32, math.ceil((refill_rate or 20) / 20)))
+    return max(1, min(64, math.ceil((refill_rate or 20) / 15)))
 
 
 def details_batch(refill_rate):
@@ -284,15 +284,23 @@ class Worker:
         n = db.execute("UPDATE sellers SET status = 'detailed' WHERE status = 'enriching'")
         if n:
             log.info("Re-queued %s sellers that were mid-enrichment", n)
-        self.lanes = config.WORKER_THREADS or auto_lanes(self.keepa.refill_rate)
-        log.info("Running %s parallel lane(s) for %s Keepa tokens/min", self.lanes, self.keepa.refill_rate)
-        threads = [threading.Thread(target=self.lane, args=(f"lane-{i + 1}",), daemon=True, name=f"lane-{i + 1}")
-                   for i in range(self.lanes)]
+        threads = []
+        # Add lanes whenever the Keepa plan grows (checked every minute), so an upgrade
+        # is used straight away without a restart.
+        while not self.stop_event.is_set():
+            want = config.WORKER_THREADS or auto_lanes(self.keepa.refill_rate)
+            while len(threads) < want:
+                t = threading.Thread(target=self.lane, args=(f"lane-{len(threads) + 1}",), daemon=True,
+                                     name=f"lane-{len(threads) + 1}")
+                threads.append(t)
+                t.start()
+                time.sleep(0.2)
+            if self.lanes != len(threads):
+                self.lanes = len(threads)
+                log.info("Running %s parallel lane(s) for %s Keepa tokens/min", self.lanes, self.keepa.refill_rate)
+            self.stop_event.wait(60)
         for t in threads:
-            t.start()
-            time.sleep(0.2)
-        for t in threads:
-            t.join()
+            t.join(5)
         log.info("Worker stopped")
 
     def lane(self, name):
@@ -581,28 +589,6 @@ class Worker:
             if not best:
                 return {"status": "no_products"}, spent
 
-            keyword = self.hero.keyword(best["title"], best["brand"], best["category"])
-
-            cached = db.query_one("SELECT results FROM keyword_cache WHERE keyword = %s", (keyword,))
-            if cached:
-                results = cached["results"]
-            else:
-                data, s = self.keepa.search(keyword)
-                spent += s
-                results = [
-                    {"asin": p.get("asin"), "brand": p.get("brand"), "title": (p.get("title") or "")[:200]}
-                    for p in (data.get("products") or [])
-                    if p
-                ][: config.COMPETITOR_RESULTS]
-                db.execute(
-                    """INSERT INTO keyword_cache (keyword, results, fetched_at) VALUES (%s, %s, now())
-                       ON CONFLICT (keyword) DO UPDATE SET results = EXCLUDED.results, fetched_at = now()""",
-                    (keyword, db.jsonb(results)),
-                )
-
-            c1, c2, position = find_competitors(
-                results, own_brands + [best["brand"]], config.COMPETITOR_RESULTS
-            )
             return {
                 "status": "enriched",
                 "best_asin": best["asin"],
@@ -612,10 +598,8 @@ class Worker:
                 "best_sales_rank": best["sales_rank"],
                 "best_monthly_sold": best["monthly_sold"],
                 "best_product_url": f"https://www.amazon.com/dp/{best['asin']}",
-                "hero_keyword": keyword,
-                "competitor_1": c1,
-                "competitor_2": c2,
-                "seller_position": position,
+                # Hero keyword and competitors come later, from ChatGPT (app/ai.py),
+                # once the website and email steps are done.
             }, spent
         except Exception as exc:
             exc.spent = spent

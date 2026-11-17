@@ -394,7 +394,7 @@ class Serper:
 
 
 # ------------------------------------------------------------------ runner
-DEFAULT_STATE = {"mode": "test", "test_size": config.WEBSITE_TEST_SIZE, "test_checked": 0, "credits_used": 0,
+DEFAULT_STATE = {"mode": "running", "test_size": config.WEBSITE_TEST_SIZE, "test_checked": 0, "credits_used": 0,
                  "last_error": None, "last_error_at": None}
 
 
@@ -413,8 +413,8 @@ def get_state():
 
 
 def eligible_sql():
-    skip = "('not_found', 'not_brand')" if config.REQUIRE_BRAND else "('not_found')"
-    return f"website_status IS NULL AND detailed_at IS NOT NULL AND status NOT IN {skip}"
+    # Step 3 of the funnel: only leads that Keepa enrichment found products for (step 2).
+    return "website_status IS NULL AND status = 'enriched'"
 
 
 class WebsiteFinder:
@@ -566,7 +566,7 @@ class WebsiteFinder:
                 rows = db.query(
                     f"""SELECT seller_id, seller_name, business_name, top_brand FROM sellers
                         WHERE {eligible_sql()}
-                        ORDER BY (status = 'enriched') DESC, ratings_365d DESC NULLS LAST, detailed_at
+                        ORDER BY processed_at DESC NULLS LAST
                         LIMIT %s""",
                     (limit,),
                 )

@@ -69,6 +69,11 @@ td.l, th.l { text-align: left; }
 .kv div:nth-child(odd) { color: var(--muted); }
 .downloads { display: flex; gap: 8px; flex-wrap: wrap; }
 .hidden { display: none !important; }
+.funnel { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.fstep { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: var(--surface-2); }
+.fstep .n { font-size: 12px; color: var(--muted); }
+.fstep b { display: block; font-size: 22px; margin: 2px 0; }
+.fstep span { font-size: 12px; color: var(--muted); }
 .web-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .web-head h2 { margin: 0; flex: 1; }
 .pill { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
@@ -129,6 +134,11 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
       <div class="muted">Total leads processed since start</div>
       <div class="num" id="total">–</div>
       <div class="muted small" id="total-sub"></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h2>Funnel <span class="muted small">(each step runs on the leads that passed the step before)</span></h2>
+      <div class="funnel" id="funnel"></div>
     </div>
 
     <div class="tiles">
@@ -198,7 +208,7 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
       <h2>Last 15 days <span class="muted small">(UTC)</span></h2>
       <div class="table-wrap"><table>
         <thead><tr><th>Day</th><th>Leads processed</th><th>Enriched</th><th>No products</th><th>Failed</th>
-          <th>Details fetched</th><th>Sellers discovered</th><th>Domains filled</th><th>Websites auto-found</th><th>Emails found</th></tr></thead>
+          <th>Details fetched</th><th>Sellers discovered</th><th>Domains filled</th><th>Websites auto-found</th><th>Emails found</th><th>Keywords (ChatGPT)</th></tr></thead>
         <tbody id="daily"></tbody>
       </table></div>
     </div>
@@ -373,6 +383,16 @@ async function loadStats() {
   $("t-domains-sub").textContent = `${fmt(t.domains_auto)} auto (Serper) · ${fmt(t.domains_not_found)} not found · ${fmt(t.domains_remaining)} to do`;
   renderWebsites(d.websites || {}, t);
   renderEmails(d.emails || {}, t);
+  const a = d.ai || {};
+  const steps = [
+    ["1 · Keepa", "Sellers with details", t.with_details, `${fmt(t.queue_details)} still to fetch`],
+    ["2 · Keepa", "Enriched (products)", t.enriched, `${fmt(t.queue_enrichment)} waiting · ${fmt(t.processed_hour)} last hour`],
+    ["3 · Serper", "Have a website", t.f_websites, `${fmt((d.websites || {}).remaining)} waiting`],
+    ["4 · Hunter", "Email found", t.f_emails, `${fmt((d.emails || {}).remaining)} waiting`],
+    ["5 · ChatGPT", "Keyword + competitors", t.f_keywords, `${fmt(a.waiting)} waiting · ${fmt(t.ai_hour)} last hour`],
+  ];
+  $("funnel").innerHTML = steps.map(([n, label, v, sub]) =>
+    `<div class="fstep"><div class="n">${esc(n)}</div><b>${fmt(v)}</b><div>${esc(label)}</div><span>${esc(sub)}</span></div>`).join("");
   const hb = d.heartbeat || {};
   $("t-tokens").textContent = fmt(hb.tokens_left);
   $("t-tokens-sub").textContent = hb.waiting
@@ -382,7 +402,7 @@ async function loadStats() {
   $("daily").innerHTML = (d.daily || []).map(r => {
     const processed = r.enriched + r.no_products + r.failed;
     return `<tr><td>${esc(r.day)}</td><td><b>${fmt(processed)}</b></td><td>${fmt(r.enriched)}</td><td>${fmt(r.no_products)}</td>
-      <td>${fmt(r.failed)}</td><td>${fmt(r.details)}</td><td>${fmt(r.discovered)}</td><td>${fmt(r.domains)}</td><td>${fmt(r.websites)}</td><td>${fmt(r.emails)}</td></tr>`;
+      <td>${fmt(r.failed)}</td><td>${fmt(r.details)}</td><td>${fmt(r.discovered)}</td><td>${fmt(r.domains)}</td><td>${fmt(r.websites)}</td><td>${fmt(r.emails)}</td><td>${fmt(r.keywords)}</td></tr>`;
   }).join("");
 
   $("recent").innerHTML = (d.recent || []).map(r => `<tr>

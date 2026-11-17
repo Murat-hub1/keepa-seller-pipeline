@@ -21,7 +21,7 @@ def test_views():
         ('B', 'enriched', 'Bee', NULL, NULL, NULL, NULL, NULL, NULL, 'no_match'),
         ('C', 'discovered', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)""")
     leads = {r["seller_id"]: r for r in db.query("SELECT * FROM v_leads")}
-    assert leads["A"]["lead_stage"] == "4. Enriched" and leads["A"]["email_result"] == "CEO / founder / owner"
+    assert leads["A"]["lead_stage"] == "4. Enriched (Keepa products)" and leads["A"]["email_result"] == "CEO / founder / owner"
     assert leads["B"]["website_source"] == "Serper: no verified match"
     assert leads["B"]["email_result"] == "Needs a website first"
     assert [r["seller_id"] for r in db.query("SELECT seller_id FROM v_enriched_leads ORDER BY 1")] == ["A", "B"]

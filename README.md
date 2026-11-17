@@ -4,6 +4,18 @@ Finds US Amazon sellers on Keepa, enriches each one (best product, hero keyword,
 2 competitor brands), stores everything in Railway Postgres, and serves a
 Dashboard + Domain Finder page. Runs 24/7 on Railway.
 
+## Funnel order
+
+1. **Keepa**: discovery (Seller Finder) + seller details.
+2. **Keepa**: enrichment, best-selling product (Product Finder + product data, ~14 tokens).
+3. **Serper**: website, only for enriched leads.
+4. **Hunter**: email (decision maker, else general inbox), only for enriched leads with a website.
+5. **ChatGPT**: hero keyword + 2 competitor brands, only for leads whose email was found
+   (`AI_FOR_ALL=true` for every enriched lead). `app/ai.py`.
+
+No test batches; parallel Keepa lanes grow by themselves when the Keepa plan grows.
+Token split default 85% enrichment / 10% details / 5% discovery.
+
 ## How it works
 
 One process (`python main.py`) runs two things:

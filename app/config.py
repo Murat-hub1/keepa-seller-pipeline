@@ -58,15 +58,15 @@ KEEPA_RESULT_CAP = 10_000          # Keepa returns at most 10,000 per query
 DISCOVERY_INTERVAL_DAYS = _env("DISCOVERY_INTERVAL_DAYS", 7)
 
 # --- Token split between stages (shares are relative) -----------------------
-SHARE_ENRICHMENT = _env("SHARE_ENRICHMENT", 70)
-SHARE_DETAILS = _env("SHARE_DETAILS", 20)
-SHARE_DISCOVERY = _env("SHARE_DISCOVERY", 10)
+SHARE_ENRICHMENT = _env("SHARE_ENRICHMENT", 85)
+SHARE_DETAILS = _env("SHARE_DETAILS", 10)
+SHARE_DISCOVERY = _env("SHARE_DISCOVERY", 5)
 
 # --- Seller details ---------------------------------------------------------
 DETAILS_BATCH = _env("DETAILS_BATCH", 0)   # sellers per request (max 100); 0 = auto from Keepa plan
 
 # --- Parallel lanes ---------------------------------------------------------
-# 0 = auto: one lane per ~20 Keepa tokens/min (1 lane at 20/min, 3 at 60/min, 13 at 250/min).
+# 0 = auto: one lane per ~15 Keepa tokens/min (2 at 20/min, 4 at 60/min, 17 at 250/min), re-checked every minute.
 WORKER_THREADS = _env("WORKER_THREADS", 0)
 
 # --- Enrichment -------------------------------------------------------------
@@ -96,8 +96,8 @@ SERPER_API_KEY = _find_key("SERPER")
 # Names only (never values) of variables that look Serper-related, shown on the dashboard
 SERPER_VARS_SEEN = sorted(k for k in os.environ if "SERPER" in k.upper())
 SERPER_COUNTRY = _env("SERPER_COUNTRY", "us")           # Google results for one market
-SERPER_CONCURRENCY = _env("SERPER_CONCURRENCY", 20)      # parallel requests
-SERPER_PER_SECOND = _env("SERPER_PER_SECOND", 15)        # request rate cap
+SERPER_CONCURRENCY = _env("SERPER_CONCURRENCY", 50)      # parallel requests
+SERPER_PER_SECOND = _env("SERPER_PER_SECOND", 50)        # request rate cap (429s are retried)
 WEBSITE_MIN_SCORE = _env("WEBSITE_MIN_SCORE", 85)        # 95 = exact domains only, 80 = looser
 WEBSITE_ALWAYS_BOTH = _env("WEBSITE_ALWAYS_BOTH", False) # search brand AND business up front (~2x credits)
 WEBSITE_BATCH = _env("WEBSITE_BATCH", 50)
@@ -117,6 +117,12 @@ EMAIL_TEST_SIZE = _env("EMAIL_TEST_SIZE", 100)          # first run checks this 
 # When Serper or Hunter stops for lack of credits (or a key problem), retry this often,
 # so topping up credits is enough. A pause clicked on the dashboard is never undone.
 AUTO_RESUME_MINUTES = _env("AUTO_RESUME_MINUTES", 10)
+
+# --- Step 5: hero keyword + competitors with ChatGPT ------------------------
+# Runs last, on enriched leads whose email was found. AI_FOR_ALL=true: every enriched lead.
+AI_FOR_ALL = _env("AI_FOR_ALL", False)
+AI_CONCURRENCY = _env("AI_CONCURRENCY", 10)
+AI_BATCH = _env("AI_BATCH", 50)
 
 # --- Web page ---------------------------------------------------------------
 WEB_PORT = _env("WEB_PORT", 8080)

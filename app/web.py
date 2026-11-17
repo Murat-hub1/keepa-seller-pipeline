@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Stre
 from pydantic import BaseModel
 
 from app import config, db
-from app import emails, migrate, website
+from app import ai, emails, migrate, website
 
 STATIC = Path(__file__).parent / "static"
 app = FastAPI(title="Lead Pipeline", docs_url=None, redoc_url=None, openapi_url=None)
@@ -77,6 +77,13 @@ def stats():
                  count(*) FILTER (WHERE website_status IS NOT NULL
                                   AND website_checked_at >= now() - interval '1 hour') AS web_hour,
                  count(*) FILTER (WHERE email_status = 'found')                 AS em_found,
+                 count(*) FILTER (WHERE status = 'enriched' AND seller_domain IS NOT NULL) AS f_websites,
+                 count(*) FILTER (WHERE status = 'enriched' AND email_status = 'found') AS f_emails,
+                 count(*) FILTER (WHERE status = 'enriched' AND email_status = 'found'
+                                  AND hero_keyword IS NOT NULL)                AS f_keywords,
+                 count(*) FILTER (WHERE ai_status = 'done')                     AS ai_done,
+                 count(*) FILTER (WHERE ai_status = 'error')                    AS ai_error,
+                 count(*) FILTER (WHERE ai_at >= now() - interval '1 hour')     AS ai_hour,
                  count(*) FILTER (WHERE email_status = 'found' AND contact_type = 'generic') AS em_person,
                  count(*) FILTER (WHERE email_status = 'found' AND contact_role = 'CEO / founder / owner') AS em_top,
                  count(*) FILTER (WHERE email_status = 'none')                  AS em_none,
@@ -110,12 +117,15 @@ def stats():
                  (SELECT count(*) FROM sellers WHERE website_status = 'found'
                      AND website_checked_at >= d.day AND website_checked_at < d.day + interval '1 day') AS websites,
                  (SELECT count(*) FROM sellers WHERE email_status = 'found'
-                     AND email_checked_at >= d.day AND email_checked_at < d.day + interval '1 day') AS emails
+                     AND email_checked_at >= d.day AND email_checked_at < d.day + interval '1 day') AS emails,
+                 (SELECT count(*) FROM sellers WHERE ai_status = 'done'
+                     AND ai_at >= d.day AND ai_at < d.day + interval '1 day') AS keywords
                FROM days d ORDER BY d.day DESC"""
         )
         heartbeat = db.get_state("heartbeat") or {}
         web_state = website.get_state()
         em_state = emails.get_state()
+        ai_waiting = db.query_one(f"SELECT count(*) AS n FROM sellers WHERE {ai.eligible_sql()}")["n"]
         em_remaining = db.query_one(f"SELECT count(*) AS n FROM sellers WHERE {emails.waiting_sql()}")["n"]
         web_remaining = db.query_one(f"SELECT count(*) AS n FROM sellers WHERE {website.eligible_sql()}")["n"]
         discovery = db.get_state("discovery") or {}
@@ -158,6 +168,11 @@ def stats():
         age = (now - dt.datetime.fromisoformat(em_state["last_error_at"])).total_seconds()
         if age < 15 * 60 or em_state.get("mode") == "paused":
             warnings.append(f"Email finder: {em_state.get('last_error')}")
+
+    if ai.STATE.get("last_error_at"):
+        age = (now - dt.datetime.fromisoformat(ai.STATE["last_error_at"])).total_seconds()
+        if age < 15 * 60:
+            warnings.append(f"Keyword + competitor step (ChatGPT): {ai.STATE.get('last_error')}")
 
     health = "red" if problems else ("amber" if warnings else "green")
     disc = {
@@ -202,6 +217,7 @@ def stats():
             "min_score": config.WEBSITE_MIN_SCORE,
             "country": config.SERPER_COUNTRY,
         },
+        "ai": {"waiting": ai_waiting, "for_all": config.AI_FOR_ALL, "model": config.OPENAI_MODEL},
         "emails": {
             "enabled": bool(config.HUNTER_API_KEY),
             "vars_seen": config.HUNTER_VARS_SEEN,

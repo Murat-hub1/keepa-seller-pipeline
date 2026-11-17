@@ -124,7 +124,7 @@ def test_runner_end_to_end(monkeypatch):
 def test_runner_test_mode_and_stop(monkeypatch):
     for i in range(4):
         add(f"T{i}", f"d{i}.com")
-    db.set_state("emails", dict(emails.DEFAULT_STATE, test_size=3))
+    db.set_state("emails", dict(emails.DEFAULT_STATE, mode="test", test_size=3))
     finder, _ = make({f"d{i}.com": {"emails": [e(f"ceo@d{i}.com", position="CEO")], "total": 1} for i in range(4)})
     finder.stop_event.wait = lambda t=None: finder.stop_event.set()
     finder.run_forever()
@@ -153,7 +153,7 @@ def test_dashboard(monkeypatch):
     add("X", "acme.com")
     client = TestClient(web.app)
     s = client.get("/api/stats").json()
-    assert s["emails"]["enabled"] and s["emails"]["mode"] == "test" and s["emails"]["remaining"] == 1
+    assert s["emails"]["enabled"] and s["emails"]["mode"] == "running" and s["emails"]["remaining"] == 1
     assert client.post("/api/emails", json={"action": "run"}).json()["mode"] == "running"
     assert client.post("/api/emails", json={"action": "rescore"}).json()["reset"] == 0
     assert "contact_email" in client.get("/export.csv", params={"scope": "emails"}).text

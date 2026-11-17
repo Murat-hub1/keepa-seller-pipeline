@@ -98,6 +98,11 @@ ALTER TABLE sellers ADD COLUMN IF NOT EXISTS email_attempts int NOT NULL DEFAULT
 CREATE INDEX IF NOT EXISTS sellers_email_status_idx ON sellers (email_status);
 CREATE INDEX IF NOT EXISTS sellers_email_checked_idx ON sellers (email_checked_at);
 
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS ai_status   text;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS ai_at       timestamptz;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS ai_attempts int NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS sellers_ai_status_idx ON sellers (ai_status);
+
 CREATE TABLE IF NOT EXISTS hunter_cache (
     domain     text PRIMARY KEY,
     results    jsonb NOT NULL,
@@ -146,7 +151,7 @@ SELECT
         WHEN 'discovered'  THEN '1. Found (no details yet)'
         WHEN 'detailed'    THEN '2. Details fetched'
         WHEN 'enriching'   THEN '3. Being enriched now'
-        WHEN 'enriched'    THEN '4. Enriched'
+        WHEN 'enriched'    THEN '4. Enriched (Keepa products)'
         WHEN 'no_products' THEN 'Skipped: no products on Amazon'
         WHEN 'failed'      THEN 'Skipped: enrichment failed'
         WHEN 'not_brand'   THEN 'Skipped: not a brand'
@@ -168,12 +173,16 @@ SELECT
         ELSE CASE WHEN seller_domain IS NULL THEN 'Needs a website first' ELSE 'Not looked up yet' END
     END                                                        AS email_result,
     contact_name, contact_position,
-    hero_keyword, competitor_1, competitor_2, seller_position AS seller_rank_in_top_20,
+    hero_keyword, competitor_1, competitor_2,
+    CASE WHEN ai_status = 'done' THEN 'ChatGPT' WHEN ai_status = 'error' THEN 'ChatGPT: failed'
+         WHEN hero_keyword IS NOT NULL THEN 'Keepa search (earlier method)'
+         ELSE 'Not yet (step 5 runs after the email is found)' END AS keyword_source,
+    seller_position AS seller_rank_in_top_20,
     best_title AS best_product, best_product_url, best_monthly_sold,
     phone, email AS keepa_email, address, city, state, zip,
     ratings_365d, ratings_lifetime, buy_box_pct, storefront_asins,
     storefront_url, products_url,
-    seller_id, status, website_status, domain_status, email_status,
+    seller_id, status, website_status, domain_status, email_status, ai_status,
     processed_at AS enriched_at, detailed_at, discovered_at
 FROM sellers;
 
@@ -191,7 +200,7 @@ WITH meanings(field, value, meaning, sort) AS (VALUES
     ('status', 'discovered',  'Found by Keepa Seller Finder, details not fetched yet', 1),
     ('status', 'detailed',    'Name, address, brand fetched; waiting for enrichment', 2),
     ('status', 'enriching',   'Being enriched right now', 3),
-    ('status', 'enriched',    'Done: best product, hero keyword, competitors', 4),
+    ('status', 'enriched',    'Keepa enrichment done: best product (step 2)', 4),
     ('status', 'no_products', 'Skipped: Keepa shows no products for this seller', 5),
     ('status', 'failed',      'Skipped: enrichment failed 3 times', 6),
     ('status', 'not_brand',   'Skipped: all its brands are Generic (not a brand)', 7),
@@ -209,6 +218,9 @@ WITH meanings(field, value, meaning, sort) AS (VALUES
     ('email_status', 'no_website', 'Hunter: no website found by company name', 3),
     ('email_status', 'error',      'Hunter lookup failed 3 times', 4),
     ('email_status', NULL,         'Not looked up yet (needs a website, enriched leads only)', 5),
+    ('ai_status', 'done',  'Step 5 done: ChatGPT wrote hero keyword + competitors', 1),
+    ('ai_status', 'error', 'Step 5 failed 3 times', 2),
+    ('ai_status', NULL,    'Step 5 not run (runs after the email is found)', 3),
     ('contact_role', 'CEO / founder / owner', 'Email belongs to a decision maker', 1),
     ('contact_role', 'general inbox', 'info@, sales@, hello@ ... (no decision maker found)', 2),
     ('contact_role', 'other inbox',   'Another shared inbox', 3)
@@ -218,6 +230,7 @@ counts AS (
     UNION ALL SELECT 'website_status', website_status, count(*) FROM sellers GROUP BY 2
     UNION ALL SELECT 'domain_status', domain_status, count(*) FROM sellers GROUP BY 2
     UNION ALL SELECT 'email_status', email_status, count(*) FROM sellers GROUP BY 2
+    UNION ALL SELECT 'ai_status', ai_status, count(*) FROM sellers GROUP BY 2
     UNION ALL SELECT 'contact_role', contact_role, count(*) FROM sellers WHERE contact_role IS NOT NULL GROUP BY 2
 )
 SELECT m.field AS column_name, coalesce(m.value, '(empty)') AS value_to_filter, m.meaning,

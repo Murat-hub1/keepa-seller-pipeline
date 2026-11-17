@@ -182,19 +182,18 @@ def test_details_and_enrichment_and_scheduler(monkeypatch):
     r = db.query_one("SELECT * FROM sellers WHERE seller_id = 'A0'")
     assert r["city"] == "Austin" and r["state"] == "TX" and r["top_brand"] == "AcmeBrand"
     assert r["best_asin"] == "B000000001" and r["best_monthly_sold"] == 700 and r["best_sales_rank"] == 5000
-    assert (r["competitor_1"], r["competitor_2"], r["seller_position"]) == ("Bellemain", "Amazon Basics", 2)
-    searches = [c for c in k.calls if c[0] == "search"]
-    assert len(searches) == 1  # keyword cache reused for the other 9
+    # Step 2 is Keepa products only: keyword + competitors come later from ChatGPT (step 5)
+    assert (r["hero_keyword"], r["competitor_1"], r["competitor_2"]) == (None, None, None)
+    assert not [c for c in k.calls if c[0] == "search"] and hero.calls == 0
 
 
 def test_enrichment_failure_retries_then_fails(monkeypatch):
     k = FakeKeepa(lambda sel: 0)
 
-    class BadHero:
-        def keyword(self, *a):
-            raise RuntimeError("OpenAI HTTP 401")
-
-    w = Worker(k, BadHero())
+    def broken(selection, cost=11):
+        raise RuntimeError("Keepa HTTP 500")
+    k.product_finder = broken
+    w = Worker(k, FakeHero())
     w.save_discovered(["B1"], 1)
     w.step_details()
     for _ in range(config.MAX_ATTEMPTS):
@@ -313,5 +312,32 @@ def test_parallel_lanes_process_each_seller_once(monkeypatch):
 
 def test_auto_lanes():
     from app.worker import auto_lanes, details_batch
-    assert [auto_lanes(r) for r in (20, 60, 250, 1000)] == [1, 3, 13, 32]
+    assert [auto_lanes(r) for r in (20, 60, 250, 1000)] == [2, 4, 17, 64]
     assert details_batch(20) == 20 and details_batch(250) == 100
+
+
+def test_lanes_grow_when_keepa_plan_grows(monkeypatch):
+    import threading
+    import time as _time
+
+    monkeypatch.setattr(config, "WORKER_THREADS", 0)
+    k = FakeKeepa(lambda sel: 0)
+    w = Worker(k, FakeHero())
+    waits = []
+    real_wait = w.stop_event.wait
+
+    def fast_wait(t=None):
+        if t == 60:  # the lane manager's minute check
+            waits.append(1)
+            if len(waits) == 1:
+                k.refill_rate = 60   # plan upgraded while running
+            else:
+                w.stop_event.set()
+            return w.stop_event.is_set()
+        return real_wait(min(t or 0, 0.05))
+    w.stop_event.wait = fast_wait
+    w.lane = lambda name: None          # lanes themselves are tested elsewhere
+    t = threading.Thread(target=w.run_forever, daemon=True)
+    t.start()
+    t.join(20)
+    assert w.lanes == 4  # 2 lanes at 20/min, grew to 4 at 60/min without a restart
