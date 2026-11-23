@@ -21,7 +21,7 @@ from urllib.parse import urlparse
 
 import requests
 
-from app import config, db
+from app import config, db, usage
 
 log = logging.getLogger("website")
 
@@ -371,6 +371,7 @@ class Serper:
                     data = resp.json()
                     with self._lock:
                         self.credits += data.get("credits", 1) or 1
+                    usage.record("serper", data.get("credits", 1) or 1)
                     return {
                         "organic": [
                             {"title": r.get("title"), "link": r.get("link"), "snippet": r.get("snippet")}

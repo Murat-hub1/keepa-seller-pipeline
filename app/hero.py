@@ -7,6 +7,8 @@ import time
 
 import requests
 
+from app import usage
+
 log = logging.getLogger("hero")
 
 PROMPT = """Product title: {title}
@@ -53,10 +55,15 @@ def _norm(text):
 
 
 class HeroKeyword:
-    def __init__(self, api_key, model, session=None):
+    def __init__(self, api_key, model=None, session=None):
         self.api_key = api_key
-        self.model = model
+        self._model = model          # None: follow config.OPENAI_MODEL (changeable on the dashboard)
         self.session = session or requests.Session()
+
+    @property
+    def model(self):
+        from app import config
+        return self._model or config.OPENAI_MODEL
 
     def keyword(self, title, brand, category):
         if not self.api_key:
@@ -122,7 +129,10 @@ class HeroKeyword:
                 time.sleep(2 ** (attempt + 1))
                 continue
             if resp.status_code == 200:
-                return resp.json()["choices"][0]["message"]["content"]
+                body = resp.json()
+                usage.record("openai", (body.get("usage") or {}).get("total_tokens", 0))
+                return body["choices"][0]["message"]["content"]
+            usage.record("openai", 0, ok=False)
             last_error = f"OpenAI HTTP {resp.status_code}: {resp.text[:300]}"
             low = resp.text.lower()
             if resp.status_code == 401:

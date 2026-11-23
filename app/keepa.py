@@ -13,6 +13,8 @@ import time
 
 import requests
 
+from app import usage
+
 log = logging.getLogger("keepa")
 
 BASE_URL = "https://api.keepa.com"
@@ -130,7 +132,9 @@ class Keepa:
                 data = {"raw": resp.text[:500]}
             self._update_status(data)
             if resp.status_code == 200:
+                usage.record("keepa", data.get("tokensConsumed", 0) if isinstance(data, dict) else 0)
                 return data
+            usage.record("keepa", 0, ok=False)
             if resp.status_code == 429:
                 wait = max(self.seconds_until(1), 5)
                 log.warning("Keepa 429 (not enough tokens), waiting %ds", wait)

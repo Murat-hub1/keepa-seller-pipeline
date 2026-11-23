@@ -19,6 +19,7 @@ from app import config, db
 log = logging.getLogger("migrate")
 
 TABLES = ["sellers", "keyword_cache", "serper_cache", "hunter_cache", "pipeline_state"]
+# (search_profiles, search_runs and api_usage are new and start empty in a new database.)
 STATUS = {"state": "idle"}   # shown on the dashboard while the copy runs
 
 

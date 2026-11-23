@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lead Pipeline</title>
 <link id="favicon" rel="icon" href="data:,">
+<script src="/static/chart.umd.js"></script>
 <style>
 :root {
   --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f0f2f5; --border: #e2e5ea;
@@ -24,10 +25,10 @@
 body { margin: 0; background: var(--bg); color: var(--text);
   font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
 a { color: var(--accent); }
-.wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 60px; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 20px 16px 60px; }
 header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
 header h1 { font-size: 20px; margin: 0; flex: 1; }
-.tabs { display: flex; gap: 4px; background: var(--surface-2); padding: 4px; border-radius: 10px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; background: var(--surface-2); padding: 4px; border-radius: 10px; max-width: 100%; }
 .tabs a { padding: 7px 14px; border-radius: 7px; text-decoration: none; color: var(--muted); font-weight: 600; }
 .tabs a.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 .muted { color: var(--muted); }
@@ -86,30 +87,37 @@ td.l, th.l { text-align: left; }
 .web-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .auto-box { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: 14px; }
 
-/* Domain finder */
-.counters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
-.counter { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; min-width: 110px; }
-.counter b { display: block; font-size: 20px; }
-.counter span { color: var(--muted); font-size: 12px; }
-.seller-name { font-size: 22px; font-weight: 700; margin: 0 0 2px; }
-.seller-name a { color: var(--text); text-decoration: none; }
-.seller-name a:hover { text-decoration: underline; }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 18px; margin: 14px 0; font-size: 14px; }
-.facts div span { display: block; color: var(--muted); font-size: 12px; }
-.links { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
-.links .btn { font-size: 14px; padding: 6px 11px; }
-.links-label { color: var(--muted); font-size: 12px; margin-top: 12px; text-transform: uppercase; letter-spacing: .04em; }
-.entry { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
-.entry input { flex: 1; min-width: 220px; font: inherit; font-size: 17px; padding: 10px 12px; border-radius: 8px;
-  border: 1px solid var(--border); background: var(--surface); color: var(--text); }
-.entry input:focus, .name-row input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* Forms, filters, tables */
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.field input, .field select, .field textarea, .search { font: inherit; font-size: 14px; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; min-width: 0; }
+.field input[type=number] { width: 110px; }
+.field textarea { width: 100%; min-height: 70px; font-family: ui-monospace, monospace; font-size: 13px; }
+.check { display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--text); }
+.search { flex: 1; min-width: 220px; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 10px 0; }
+.form-grid .wide { grid-column: 1 / -1; }
 .msg { min-height: 20px; margin-top: 8px; font-size: 14px; }
 .msg.err { color: var(--red); }
 .msg.ok { color: var(--green); }
-.name-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.name-row input { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
-.last { margin-top: 14px; font-size: 14px; }
-kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+.pager { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.actions { display: flex; gap: 6px; flex-wrap: nowrap; justify-content: flex-end; }
+.actions button { padding: 4px 9px; font-size: 13px; }
+td.wrap, th.wrap { white-space: normal; min-width: 200px; }
+.tag { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); margin: 1px 2px 1px 0; }
+.chart-box { position: relative; height: 260px; }
+.chart-box.small { height: 150px; }
+.rates div.r { margin: 10px 0; font-size: 14px; }
+.rates .bar { height: 8px; }
+.status-list { display: grid; }
+.status-item { display: grid; grid-template-columns: 150px 1fr; gap: 10px; font-size: 14px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.status-item:last-child { border-bottom: 0; }
+.usage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.cols { columns: 3 220px; font-size: 13px; margin: 8px 0; }
+.cols label { display: block; break-inside: avoid; }
+.set-row { display: grid; grid-template-columns: minmax(200px, 1.2fr) 160px 2fr; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+@media (max-width: 760px) { .set-row { grid-template-columns: 1fr; } .status-item { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -118,7 +126,10 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
     <h1>Lead Pipeline</h1>
     <nav class="tabs">
       <a href="#dashboard" id="tab-dashboard">Dashboard</a>
-      <a href="#domains" id="tab-domains">Domain Finder</a>
+      <a href="#discovery" id="tab-discovery">Discovery</a>
+      <a href="#sellers" id="tab-sellers">Sellers</a>
+      <a href="#usage" id="tab-usage">API usage</a>
+      <a href="#settings" id="tab-settings">Settings</a>
     </nav>
   </header>
 
@@ -141,13 +152,26 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
       <div class="funnel" id="funnel"></div>
     </div>
 
+    <div class="grid2">
+      <div class="card"><h2>Pipeline</h2><div class="chart-box"><canvas id="ch-funnel"></canvas></div></div>
+      <div class="card"><h2>Success rates</h2><div class="rates" id="rates"></div></div>
+    </div>
+    <div class="card" style="margin-bottom:16px">
+      <h2>Last 30 days <span class="muted small">(click a name in the legend to show or hide it)</span></h2>
+      <div class="chart-box"><canvas id="ch-trend"></canvas></div>
+    </div>
+    <div class="card" style="margin-bottom:16px">
+      <h2>Status of each step</h2>
+      <div class="status-list" id="status-list"></div>
+    </div>
+
     <div class="tiles">
       <div class="card tile"><div class="label">Processed today</div><div class="value" id="t-today">–</div>
         <div class="sub" id="t-today-sub"></div></div>
       <div class="card tile"><div class="label">Last hour</div><div class="value" id="t-hour">–</div><div class="sub">leads processed</div></div>
       <div class="card tile"><div class="label">Sellers found</div><div class="value" id="t-found">–</div><div class="sub" id="t-found-sub"></div></div>
       <div class="card tile"><div class="label">With details</div><div class="value" id="t-details">–</div><div class="sub" id="t-details-sub"></div></div>
-      <div class="card tile"><div class="label">Domains found</div><div class="value" id="t-domains">–</div><div class="sub" id="t-domains-sub"></div></div>
+      <div class="card tile"><div class="label">Websites found</div><div class="value" id="t-domains">–</div><div class="sub" id="t-domains-sub"></div></div>
       <div class="card tile"><div class="label">Keepa tokens</div><div class="value" id="t-tokens">–</div><div class="sub" id="t-tokens-sub"></div></div>
     </div>
 
@@ -238,67 +262,157 @@ kbd { font: 12px ui-monospace, monospace; border: 1px solid var(--border); borde
     <div class="muted small" id="updated"></div>
   </section>
 
-  <!-- ============================ DOMAIN FINDER ============================ -->
-  <section id="view-domains" class="hidden">
-    <div class="card" id="name-card" style="margin-bottom:14px">
-      <div class="name-row">
-        <label for="name-input"><b>Your name</b></label>
-        <input id="name-input" placeholder="e.g. Ali" maxlength="60">
-        <button class="primary" id="name-save" type="button">Start</button>
-        <span class="muted small" id="name-current"></span>
+  <!-- ============================== DISCOVERY ============================== -->
+  <section id="view-discovery" class="hidden">
+    <div class="card big">
+      <div class="muted">Unique sellers in the database</div>
+      <div class="num" id="d-unique">–</div>
+      <div class="muted small" id="d-running"></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="web-head">
+        <h2>Search profiles <span class="muted small">(saved Keepa filter combinations; they take turns automatically)</span></h2>
+        <button class="primary" id="p-new" type="button">New profile</button>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th class="l">On</th><th class="l wrap">Profile</th><th class="l wrap">Filters</th><th class="l">Funnel</th>
+          <th>Sellers found</th><th>New last run</th><th>Enriched</th><th>Emails</th><th>Runs</th>
+          <th class="l">Schedule</th><th></th></tr></thead>
+        <tbody id="p-rows"></tbody>
+      </table></div>
+      <div class="muted small" style="margin-top:8px">
+        <b>On</b>: takes part in the rotation. <b>Funnel</b>: its sellers go through Keepa enrichment, Serper, Hunter and ChatGPT
+        (off = only collected and counted). A seller is stored once, credited to the first profile that found it.
+        A profile that finds no new sellers 3 runs in a row switches itself off.
       </div>
     </div>
 
-    <div id="finder" class="hidden">
-      <div class="counters">
-        <div class="counter"><b id="c-you">–</b><span>You today</span></div>
-        <div class="counter"><b id="c-team">–</b><span>Team today</span></div>
-        <div class="counter"><b id="c-found">–</b><span>Found</span></div>
-        <div class="counter"><b id="c-notfound">–</b><span>Not found</span></div>
-        <div class="counter"><b id="c-remaining">–</b><span>Remaining</span></div>
+    <div class="card hidden" id="p-form-card" style="margin-bottom:16px">
+      <h2 id="p-form-title">New profile</h2>
+      <div class="form-grid">
+        <label class="field">Name<input id="f-name" maxlength="80"></label>
+        <label class="field wide">Notes<input id="f-notes" maxlength="200" placeholder="What this profile is for"></label>
+        <label class="field">Ratings count<select id="f-rfield">
+          <option value="ratingCount365">Ratings in the last 365 days</option>
+          <option value="ratingCountLifetime">Lifetime ratings</option></select></label>
+        <div class="row"><label class="field">Ratings from<input id="f-rmin" type="number" min="0"></label>
+          <label class="field">to<input id="f-rmax" type="number" min="0"></label></div>
+        <div class="row"><label class="field">Buy Box % from<input id="f-bbmin" type="number" min="0" max="100"></label>
+          <label class="field">to<input id="f-bbmax" type="number" min="0" max="100" placeholder="100"></label></div>
+        <div class="row"><label class="field">Storefront products from<input id="f-sfmin" type="number" min="0"></label>
+          <label class="field">to<input id="f-sfmax" type="number" min="0"></label></div>
+        <label class="field">Business address country<input id="f-country" value="us" maxlength="2"></label>
+        <label class="field">Repeat every (days)<input id="f-interval" type="number" min="1" max="365" value="7"></label>
+        <label class="check"><input type="checkbox" id="f-active" checked> Active sellers only (offer in the last 31 days)</label>
+        <label class="check"><input type="checkbox" id="f-enabled" checked> On (takes part in the rotation)</label>
+        <label class="check"><input type="checkbox" id="f-funnel" checked> Send its sellers through the whole funnel</label>
+        <label class="field wide">More Keepa Seller Finder filters (JSON, optional), e.g. {"avgBuyBoxCompetitors_lte": 2}
+          <textarea id="f-extra" placeholder="{}"></textarea></label>
       </div>
-
-      <div class="card" id="seller-card">
-        <div id="empty" class="hidden"><b>No sellers waiting right now.</b>
-          <div class="muted">New sellers appear as the worker fetches details. This page checks again every minute.</div></div>
-        <div id="seller">
-          <div class="muted small" id="s-editing" ></div>
-          <h2 class="seller-name"><a id="s-name" target="_blank" rel="noopener"></a></h2>
-          <div class="muted" id="s-business"></div>
-
-          <div class="facts">
-            <div><span>Brand</span><b id="s-brand"></b></div>
-            <div><span>Address</span><div id="s-address"></div></div>
-            <div><span>Phone</span><div id="s-phone"></div></div>
-            <div><span>Email</span><div id="s-email"></div></div>
-            <div><span>Best product</span><div id="s-product"></div></div>
-            <div><span>Hero keyword</span><div id="s-keyword"></div></div>
-          </div>
-
-          <div class="auto-box hidden" id="s-auto"></div>
-          <div class="links-label">Amazon</div>
-          <div class="links">
-            <a class="btn" id="l-store" target="_blank" rel="noopener">Seller storefront ↗</a>
-            <a class="btn" id="l-products" target="_blank" rel="noopener">All seller products ↗</a>
-            <a class="btn" id="l-best" target="_blank" rel="noopener">Best product ↗</a>
-          </div>
-          <div class="links-label">Search Google</div>
-          <div class="links">
-            <a class="btn" id="g-brand" target="_blank" rel="noopener">Brand official site ↗</a>
-            <a class="btn" id="g-business" target="_blank" rel="noopener">Business name ↗</a>
-            <a class="btn" id="g-phone" target="_blank" rel="noopener">Phone number ↗</a>
-          </div>
-
-          <form class="entry" id="domain-form" autocomplete="off">
-            <input id="domain-input" placeholder="Website, e.g. brand.com  (paste a full link if you like)">
-            <button class="primary" type="submit">Save <kbd>Enter</kbd></button>
-            <button type="button" id="notfound-btn">Not found <kbd>Shift+Enter</kbd></button>
-            <button type="button" id="skip-btn">Skip for now</button>
-          </form>
-          <div class="msg" id="msg"></div>
-        </div>
-        <div class="last muted" id="last"></div>
+      <div class="web-actions">
+        <button class="primary" id="f-save" type="button">Save profile</button>
+        <button id="f-cancel" type="button">Cancel</button>
+        <span class="muted small">Changing the filters starts a fresh search with them straight away.</span>
       </div>
+      <div class="msg" id="f-msg"></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card"><h2>Sellers found per profile</h2><div class="chart-box"><canvas id="ch-profiles"></canvas></div></div>
+      <div class="card">
+        <h2>Recent searches</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th class="l">Profile</th><th class="l">Status</th><th>New</th><th>Seen</th><th>Tokens</th><th class="l">Finished</th></tr></thead>
+          <tbody id="r-rows"></tbody>
+        </table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =============================== SELLERS =============================== -->
+  <section id="view-sellers" class="hidden">
+    <div class="card" style="margin-bottom:16px">
+      <div class="row">
+        <input class="search" id="s-q" placeholder="Search name, brand, business, website, email, seller ID, keyword">
+        <button class="primary" id="s-apply" type="button">Search</button>
+        <button id="s-reset" type="button">Clear filters</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="field">Marketplace<select disabled><option>Amazon.com</option></select></label>
+        <label class="field">Stage<select id="s-stage">
+          <option value="">Any</option><option value="enriched">Enriched</option><option value="detailed">Details fetched</option>
+          <option value="discovered">Found, no details yet</option><option value="no_products,failed,not_brand,not_found">Skipped</option></select></label>
+        <label class="field">Website<select id="s-website">
+          <option value="">Any</option><option value="yes">Has a website</option><option value="no">No website</option>
+          <option value="no_match">Searched, none found</option><option value="not_searched">Not searched yet</option></select></label>
+        <label class="field">Email<select id="s-email">
+          <option value="">Any</option><option value="found">Email found</option><option value="decision_maker">Decision maker</option>
+          <option value="inbox">General inbox</option><option value="none">Looked up, none</option><option value="not_checked">Not looked up</option></select></label>
+        <label class="field">Search profile<select id="s-profile"><option value="">Any</option></select></label>
+        <label class="field">Funnel<select id="s-funnel"><option value="">Any</option><option value="in">In the funnel</option><option value="out">Collected only</option></select></label>
+        <label class="field">Discovered from<input type="date" id="s-dfrom"></label>
+        <label class="field">to<input type="date" id="s-dto"></label>
+        <label class="field">Enriched from<input type="date" id="s-efrom"></label>
+        <label class="field">to<input type="date" id="s-eto"></label>
+        <label class="field">Sort by<select id="s-sort">
+          <option value="discovered">Discovered</option><option value="enriched">Enriched</option><option value="name">Name</option>
+          <option value="ratings">Ratings (365 d)</option><option value="sold">Monthly sold</option><option value="email_date">Email found</option></select></label>
+        <label class="field">Order<select id="s-dir"><option value="desc">Newest / highest first</option><option value="asc">Oldest / lowest first</option></select></label>
+        <label class="field">Per page<select id="s-per"><option>50</option><option>100</option><option>250</option><option>500</option></select></label>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="web-head"><h2 id="s-count">Sellers</h2></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th class="l">Seller</th><th class="l">Brand</th><th class="l">Stage</th><th class="l">Website</th><th class="l">Email</th>
+          <th class="l">Hero keyword</th><th class="l">Competitors</th><th>Ratings 365 d</th><th>Monthly sold</th><th class="l">State</th>
+          <th class="l">Profile</th><th class="l">Discovered</th></tr></thead>
+        <tbody id="s-rows"></tbody>
+      </table></div>
+      <div class="pager"><button id="s-prev" type="button">← Previous</button><span id="s-page" class="muted small"></span>
+        <button id="s-next" type="button">Next →</button></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h2>Export to CSV <span class="muted small">(uses the filters and sort above)</span></h2>
+      <div class="row">
+        <label class="field">Rows from<input type="number" id="x-start" min="1" value="1"></label>
+        <label class="field">to (empty = all)<input type="number" id="x-end" min="1" placeholder="all"></label>
+        <label class="check"><input type="checkbox" id="x-empty" checked> Leave out sellers with no details yet</label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label class="check"><input type="radio" name="x-cols" value="all" checked> All standard columns (same as before)</label>
+        <label class="check"><input type="radio" name="x-cols" value="pick"> Choose columns</label>
+      </div>
+      <div class="cols hidden" id="x-cols"></div>
+      <div class="web-actions" style="margin-top:10px">
+        <a class="btn primary" id="x-go" href="#">Download CSV</a>
+        <span class="small" id="x-count"></span>
+      </div>
+      <div class="muted small" style="margin-top:6px">Ranges always use the same order, so 1–10,000 then 10,001–20,000 never overlap or skip a seller.</div>
+    </div>
+  </section>
+
+  <!-- ============================== API USAGE ============================== -->
+  <section id="view-usage" class="hidden">
+    <div class="usage-grid" id="u-cards"></div>
+    <div class="card" style="margin-bottom:16px">
+      <h2>Last 30 days</h2>
+      <div class="usage-grid" id="u-charts"></div>
+    </div>
+    <div class="muted small">Keepa and Hunter report their remaining balance; Serper and OpenAI don't, so their usage is counted by the pipeline.
+      Usage counting started with this version.</div>
+  </section>
+
+  <!-- =============================== SETTINGS ============================== -->
+  <section id="view-settings" class="hidden">
+    <div class="card" style="margin-bottom:16px">
+      <h2>Settings <span class="muted small">(apply within a minute, no redeploy)</span></h2>
+      <div id="set-rows"></div>
+      <div class="web-actions" style="margin-top:12px"><button class="primary" id="set-save" type="button">Save settings</button></div>
+      <div class="msg" id="set-msg"></div>
     </div>
   </section>
 </div>
@@ -313,13 +427,19 @@ const store = {
 };
 
 // ------------------------------------------------------------------ tabs
+const TABS = ["dashboard", "discovery", "sellers", "usage", "settings"];
 function showTab() {
-  const tab = location.hash === "#domains" ? "domains" : "dashboard";
-  $("view-dashboard").classList.toggle("hidden", tab !== "dashboard");
-  $("view-domains").classList.toggle("hidden", tab !== "domains");
-  $("tab-dashboard").classList.toggle("active", tab === "dashboard");
-  $("tab-domains").classList.toggle("active", tab === "domains");
-  if (tab === "domains") initFinder();
+  let tab = location.hash.slice(1);
+  if (!TABS.includes(tab)) tab = "dashboard";
+  TABS.forEach(t => {
+    $("view-" + t).classList.toggle("hidden", t !== tab);
+    $("tab-" + t).classList.toggle("active", t === tab);
+  });
+  if (tab === "discovery") loadProfiles();
+  if (tab === "sellers") { if (!sellersLoaded) initSellers(); }
+  if (tab === "usage") loadUsage();
+  if (tab === "settings") loadSettings();
+  if (tab === "dashboard") loadAnalytics();
 }
 window.addEventListener("hashchange", showTab);
 
@@ -375,12 +495,12 @@ async function loadStats() {
   $("t-found").textContent = fmt(t.found);
   const disc = d.discovery || {};
   $("t-found-sub").textContent = disc.status === "running"
-    ? `discovery running, ${fmt(disc.groups_left)} groups left`
-    : disc.finished_at ? `discovery done ${new Date(disc.finished_at).toLocaleDateString()}` : "discovery not started";
+    ? `searching "${disc.profile}": ${fmt(disc.new)} new so far`
+    : `${fmt(t.discovered_day)} new in 24 h · ${fmt(disc.profiles_enabled)} search profiles on`;
   $("t-details").textContent = fmt(t.with_details);
   $("t-details-sub").textContent = `${fmt(t.queue_details)} waiting · ${fmt(t.queue_enrichment)} ready to enrich · ${fmt(t.not_brand)} not a brand`;
   $("t-domains").textContent = fmt(t.domains_found);
-  $("t-domains-sub").textContent = `${fmt(t.domains_auto)} auto (Serper) · ${fmt(t.domains_not_found)} not found · ${fmt(t.domains_remaining)} to do`;
+  $("t-domains-sub").textContent = `${fmt(t.domains_auto)} by Serper · ${fmt(t.em_hunter_sites)} by Hunter`;
   renderWebsites(d.websites || {}, t);
   renderEmails(d.emails || {}, t);
   const a = d.ai || {};
@@ -422,10 +542,12 @@ async function loadStats() {
   ];
   $("worker-kv").innerHTML = rows.map(([k, v]) => `<div>${esc(k)}</div><div>${esc(v)}</div>`).join("");
   $("updated").textContent = "Updated " + new Date().toLocaleTimeString() + " · refreshes every 30 seconds";
+  renderStatus(d);
+  renderFunnelChart(d);
 }
 
 const WEB_MODES = {
-  running:   ["Running", "green", "Searching every seller with details, as fast as your Serper plan allows."],
+  running:   ["Running", "green", "Searching a website for every enriched lead, as fast as your Serper plan allows."],
   test:      ["Test batch running", "amber", "Checking a first batch so you can spot-check results before spending credits on everyone."],
   test_done: ["Test batch done", "amber", "Check the results (Download websites CSV), then click Run all."],
   paused:    ["Paused", "red", "Click Run all to continue."],
@@ -538,156 +660,381 @@ $("alerts-btn").addEventListener("click", async () => {
 });
 if ("Notification" in window && Notification.permission === "granted") $("alerts-btn").textContent = "Alerts on";
 
-// ---------------------------------------------------------- domain finder
-let me = store.get("finder-name") || "";
-let current = null;
-let editing = false;
-let finderStarted = false;
-let emptyTimer = null;
-
-function initFinder() {
-  $("name-input").value = me;
-  if (me && !finderStarted) startFinder();
-  if (!me) $("name-input").focus();
-}
-
-$("name-save").addEventListener("click", () => {
-  const v = $("name-input").value.trim();
-  if (!v) { $("name-input").focus(); return; }
-  if (current && me && v !== me) release(current.seller_id);
-  me = v; store.set("finder-name", v);
-  startFinder(true);
-});
-$("name-input").addEventListener("keydown", e => { if (e.key === "Enter") $("name-save").click(); });
-
-function startFinder(force) {
-  finderStarted = true;
-  $("name-current").textContent = `Signed in as ${me}`;
-  $("name-save").textContent = "Change";
-  $("finder").classList.remove("hidden");
-  if (force || !current) loadNext();
-}
-
-function setCounters(c) {
-  if (!c) return;
-  $("c-you").textContent = fmt(c.you_today);
-  $("c-team").textContent = fmt(c.team_today);
-  $("c-found").textContent = fmt(c.found);
-  $("c-notfound").textContent = fmt(c.not_found);
-  $("c-remaining").textContent = fmt(c.remaining);
-}
-
-function msg(text, kind) { $("msg").textContent = text || ""; $("msg").className = "msg " + (kind || ""); }
-
-async function api(path, body) {
-  const r = await fetch(path, body ? {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
-  } : { cache: "no-store" });
+// ------------------------------------------------------------------ helpers
+async function api(path, method = "GET", body) {
+  const opts = { method, cache: "no-store" };
+  if (body !== undefined) { opts.headers = { "Content-Type": "application/json" }; opts.body = JSON.stringify(body); }
+  const r = await fetch(path, opts);
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.detail || `Error ${r.status}`);
   return data;
 }
+const when = (iso) => iso ? new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "–";
+const day = (iso) => iso ? new Date(iso).toLocaleDateString() : "–";
+const short = (iso) => iso ? new Date(iso).toLocaleDateString([], { month: "short", day: "numeric" }) : "never";
+function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+const SERIES_COLORS = ["#2457d6", "#1a9d55", "#e0a100", "#d93025", "#7a4fd8", "#0f9bb3"];
+const charts = {};
+function drawChart(id, config) {
+  if (typeof Chart === "undefined") return;   // charts are optional: the page works without them
+  const el = $(id);
+  if (!el) return;
+  Chart.defaults.color = cssVar("--muted");
+  Chart.defaults.borderColor = cssVar("--border");
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(el, config);
+}
 
-async function loadNext() {
-  clearTimeout(emptyTimer);
-  editing = false;
+// ---------------------------------------------------- dashboard: charts + status
+function renderFunnelChart(d) {
+  const t = d.totals;
+  if (!t) return;
+  const labels = ["Discovered", "Details fetched", "Enriched (products)", "Have a website", "Email found", "Keyword + competitors"];
+  const values = [t.found, t.with_details, t.enriched, t.f_websites, t.f_emails, t.f_keywords];
+  drawChart("ch-funnel", {
+    type: "bar",
+    data: { labels, datasets: [{ data: values, backgroundColor: SERIES_COLORS[0], borderRadius: 4 }] },
+    options: { indexAxis: "y", maintainAspectRatio: false, plugins: { legend: { display: false },
+      tooltip: { callbacks: { label: (c) => fmt(c.raw) } } }, scales: { x: { ticks: { callback: (v) => fmt(v) } } } },
+  });
+}
+
+async function loadAnalytics() {
   try {
-    const d = await api("/api/next?name=" + encodeURIComponent(me));
-    setCounters(d.counters);
-    showSeller(d.seller);
-  } catch (e) { msg(e.message, "err"); }
+    const a = await api("/api/analytics");
+    const names = { discovered: "Discovered", details: "Details fetched", enriched: "Enriched", websites: "Websites found",
+                    emails: "Emails found", keywords: "Keywords (ChatGPT)" };
+    const hiddenByDefault = ["discovered", "details"];   // much bigger numbers; click the legend to show them
+    drawChart("ch-trend", {
+      type: "line",
+      data: { labels: a.days.map(x => x.slice(5)), datasets: Object.keys(names).map((k, i) => ({
+        label: names[k], data: a.series[k], borderColor: SERIES_COLORS[i], backgroundColor: SERIES_COLORS[i],
+        tension: .25, pointRadius: 0, borderWidth: 2, hidden: hiddenByDefault.includes(k) })) },
+      options: { maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+        scales: { y: { beginAtZero: true, ticks: { callback: (v) => fmt(v) } } } },
+    });
+    $("rates").innerHTML = a.rates.map(r => `<div class="r"><div style="display:flex;justify-content:space-between;gap:8px">
+        <span>${esc(r.label)}</span><b>${r.pct === null ? "–" : r.pct + "%"}</b></div>
+        <div class="bar"><div style="width:${r.pct || 0}%"></div></div>
+        <span class="muted small">of ${fmt(r.of)}</span></div>`).join("");
+  } catch (e) { $("rates").textContent = "Couldn't load: " + e.message; }
 }
 
-function link(el, url) {
-  if (url) { el.href = url; el.classList.remove("hidden"); } else { el.removeAttribute("href"); el.classList.add("hidden"); }
-}
-const google = (q) => q ? "https://www.google.com/search?q=" + encodeURIComponent(q) : null;
-
-function showSeller(s) {
-  current = s;
-  $("empty").classList.toggle("hidden", !!s);
-  $("seller").classList.toggle("hidden", !s);
-  if (!s) { emptyTimer = setTimeout(loadNext, 60000); return; }
-  $("s-editing").textContent = editing ? `Editing a saved seller (currently: ${s.domain_status === "found" ? s.seller_domain : s.domain_status || "empty"})` : "";
-  $("s-name").textContent = s.seller_name || s.seller_id;
-  $("s-name").href = s.storefront_url || `https://www.amazon.com/sp?seller=${s.seller_id}`;
-  $("s-business").textContent = [s.business_name, s.seller_id].filter(Boolean).join(" · ");
-  $("s-brand").textContent = s.top_brand || "–";
-  $("s-address").textContent = s.address || "–";
-  $("s-phone").textContent = s.phone || "–";
-  if (s.contact_email) {
-    const who = [s.contact_name, s.contact_position].filter(Boolean).join(", ");
-    $("s-email").textContent = `${s.contact_email}${who ? " (" + who + ")" : ""} · Hunter`;
-  } else {
-    $("s-email").textContent = s.email ? `${s.email} · Keepa` : (s.email_status === "none" ? "Hunter found none" : "–");
-  }
-  $("s-product").textContent = s.best_title ? s.best_title.slice(0, 120) : "–";
-  $("s-keyword").textContent = s.hero_keyword || "–";
-  const auto = $("s-auto");
-  if (s.website_status === "no_match" && s.website_domain) {
-    auto.innerHTML = `Auto-search found no verified website. Best guess: <a href="https://${esc(s.website_domain)}" target="_blank" rel="noopener">${esc(s.website_domain)}</a> (score ${esc(s.website_score)}/100, ${esc(s.website_match_type)}). Check it before saving.`;
-    auto.classList.remove("hidden");
-  } else if (s.website_status === "no_match") {
-    auto.textContent = "Auto-search found no website for this seller.";
-    auto.classList.remove("hidden");
-  } else if (s.website_status === "found" && s.website_domain) {
-    auto.innerHTML = `Auto-search found <b>${esc(s.website_domain)}</b> (score ${esc(s.website_score)}/100, from ${esc(s.website_matched_on)}).`;
-    auto.classList.remove("hidden");
-  } else { auto.classList.add("hidden"); }
-  link($("l-store"), s.storefront_url || `https://www.amazon.com/sp?seller=${s.seller_id}`);
-  link($("l-products"), s.products_url || `https://www.amazon.com/s?me=${s.seller_id}`);
-  link($("l-best"), s.best_product_url);
-  const brand = s.top_brand && s.top_brand.toLowerCase() !== "generic" ? s.top_brand : (s.best_brand || s.seller_name);
-  link($("g-brand"), google(brand ? `${brand} official site` : null));
-  link($("g-business"), google(s.business_name ? `"${s.business_name}"` : null));
-  link($("g-phone"), google(s.phone ? `"${s.phone}"` : null));
-  $("domain-input").value = editing && s.seller_domain ? s.seller_domain : "";
-  msg("");
-  $("domain-input").focus();
+function renderStatus(d) {
+  if (!d.totals) return;
+  const hb = d.heartbeat || {}, w = d.websites || {}, em = d.emails || {}, ai = d.ai || {}, disc = d.discovery || {};
+  const modeText = (x, name) => {
+    if (!x.enabled) return `Off: add ${name} in Railway`;
+    if (x.mode === "paused") return x.auto_paused
+      ? `Paused by the API: ${x.last_error || ""} Retries by itself every ${x.retry_minutes} min.`
+      : "Paused on the dashboard. Click Run all to continue.";
+    return `Running · ${fmt(x.remaining)} waiting` + (x.last_error ? ` · last error: ${x.last_error}` : "");
+  };
+  const items = [
+    ["Keepa worker", `${hb.stage || "–"} · ${hb.lanes || "–"} lanes · last heartbeat ${ago(d.heartbeat_age)}` +
+      (hb.last_error ? ` · last error (${when(hb.last_error_at)}): ${hb.last_error}. Retries automatically.` : " · no errors")],
+    ["Discovery", disc.status === "running"
+      ? `Searching profile "${disc.profile}": ${fmt(disc.new)} new of ${fmt(disc.found)} seen, ${fmt(disc.groups_left)} groups left. Progress is saved after every query.`
+      : `Idle · ${fmt(disc.profiles_enabled)} of ${fmt(disc.profiles_total)} profiles on · next run ${disc.next_due ? when(disc.next_due) : "when a profile is due"}`],
+    ["Serper (websites)", modeText(w, "SERPER_API_KEY")],
+    ["Hunter (emails)", modeText(em, "HUNTER_API_KEY")],
+    ["ChatGPT", `${fmt(ai.waiting)} waiting · model ${ai.model || "–"}` +
+      (ai.last_error ? ` · last error (${when(ai.last_error_at)}): ${ai.last_error}. Retries automatically.` : " · no errors")],
+  ];
+  $("status-list").innerHTML = items.map(([k, v]) => `<div class="status-item"><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join("");
 }
 
-async function save(notFound) {
-  if (!current) return;
-  const domain = $("domain-input").value.trim();
-  if (!notFound && !domain) { msg("Type the website, or click Not found.", "err"); return; }
+// ------------------------------------------------------------------ discovery
+let profiles = [];
+let editingProfile = null;
+const KNOWN = ["addressCountry", "buyBoxNewOwnershipRate_gte", "buyBoxNewOwnershipRate_lte",
+               "totalStorefrontAsins_gte", "totalStorefrontAsins_lte", "activeOnly"];
+
+function filterTags(p) {
+  const f = p.filters || {}, tags = [];
+  if (f.addressCountry) tags.push([].concat(f.addressCountry).join(", ").toUpperCase());
+  if (f.buyBoxNewOwnershipRate_gte !== undefined || f.buyBoxNewOwnershipRate_lte !== undefined)
+    tags.push(`Buy Box ${f.buyBoxNewOwnershipRate_gte ?? 0}–${f.buyBoxNewOwnershipRate_lte ?? 100}%`);
+  tags.push(`${p.rating_field === "ratingCountLifetime" ? "lifetime" : "365-day"} ratings ${p.rating_min}–${p.rating_max}`);
+  if (f.totalStorefrontAsins_gte !== undefined || f.totalStorefrontAsins_lte !== undefined)
+    tags.push(`storefront ${f.totalStorefrontAsins_gte ?? 0}–${f.totalStorefrontAsins_lte ?? "∞"} products`);
+  if (f.activeOnly) tags.push("active only");
+  Object.keys(f).filter(k => !KNOWN.includes(k)).forEach(k => tags.push(`${k}: ${JSON.stringify(f[k])}`));
+  return tags.map(t => `<span class="tag">${esc(t)}</span>`).join("");
+}
+
+function profileBody(p, changes = {}) {
+  return Object.assign({ name: p.name, notes: p.notes, filters: p.filters || {}, rating_field: p.rating_field,
+    rating_min: p.rating_min, rating_max: p.rating_max, enabled: p.enabled, send_to_funnel: p.send_to_funnel,
+    interval_days: p.interval_days }, changes);
+}
+
+async function loadProfiles() {
   try {
-    const d = await api("/api/domain", { seller_id: current.seller_id, name: me, domain: notFound ? null : domain, not_found: notFound });
-    setCounters(d.counters);
-    const who = current.seller_name || current.seller_id;
-    const id = current.seller_id;
-    $("last").innerHTML = `Last saved: <b>${esc(who)}</b> → ${d.status === "found" ? esc(d.domain) : "not found"} · <a href="#domains" id="edit-last">Edit</a>`;
-    $("edit-last").addEventListener("click", (e) => { e.preventDefault(); editSeller(id); });
-    await loadNext();
-  } catch (e) { msg(e.message, "err"); }
+    const [d, r] = await Promise.all([api("/api/profiles"), api("/api/runs?limit=15")]);
+    profiles = d.profiles;
+    $("d-unique").textContent = fmt(d.unique_sellers);
+    const running = profiles.find(p => p.running);
+    $("d-running").textContent = running
+      ? `Searching "${running.name}" now: ${fmt(running.running.new)} new of ${fmt(running.running.found)} seen so far, ${fmt(running.running.groups_left)} groups left`
+      : "No search running right now. Profiles run when they're due, or press Run now.";
+    $("p-rows").innerHTML = profiles.map(p => `<tr>
+        <td class="l"><input type="checkbox" data-toggle="enabled" data-id="${p.id}" ${p.enabled ? "checked" : ""} title="Take part in the rotation"></td>
+        <td class="l wrap"><b>${esc(p.name)}</b>${p.notes ? `<div class="muted small">${esc(p.notes)}</div>` : ""}
+          <div class="small" style="margin-top:3px;color:${p.last_error ? "var(--red)" : "var(--muted)"}">${esc(p.running ? "searching now" : p.status)}${p.last_error ? ": " + esc(p.last_error) : ""}</div></td>
+        <td class="l wrap">${filterTags(p)}</td>
+        <td class="l"><input type="checkbox" data-toggle="send_to_funnel" data-id="${p.id}" ${p.send_to_funnel ? "checked" : ""} title="Send its sellers through the funnel"></td>
+        <td><b>${fmt(p.sellers)}</b></td><td>${fmt(p.last_new)}</td><td>${fmt(p.enriched)}</td><td>${fmt(p.emails)}</td><td>${fmt(p.runs)}</td>
+        <td class="l small">Last: ${p.running ? "now" : short(p.last_finished_at)}<br>
+          Next: ${p.run_requested ? "next in line" : p.enabled ? (p.next_run_at ? short(p.next_run_at) : "soon") : "off"}<br>
+          <span class="muted">every ${fmt(p.interval_days)} d</span></td>
+        <td><div class="actions" style="flex-direction:column"><button data-act="run" data-id="${p.id}">Run now</button>
+          <button data-act="edit" data-id="${p.id}">Edit</button><button data-act="delete" data-id="${p.id}">Delete</button></div></td>
+      </tr>`).join("") || `<tr><td class="l muted" colspan="13">No profiles yet</td></tr>`;
+    $("r-rows").innerHTML = r.runs.map(x => `<tr><td class="l">${esc(x.profile || "(deleted)")}</td>
+        <td class="l">${esc(x.status)}${x.error ? ` <span class="small muted">${esc(x.error)}</span>` : ""}</td>
+        <td><b>${fmt(x.new)}</b></td><td>${fmt(x.found)}</td><td>${fmt(x.tokens)}</td><td class="l">${x.finished_at ? when(x.finished_at) : "running"}</td></tr>`).join("")
+      || `<tr><td class="l muted" colspan="6">No searches yet</td></tr>`;
+    drawChart("ch-profiles", {
+      type: "bar",
+      data: { labels: profiles.map(p => p.name), datasets: [
+        { label: "Sellers found", data: profiles.map(p => p.sellers), backgroundColor: SERIES_COLORS[0], borderRadius: 4 },
+        { label: "Enriched", data: profiles.map(p => p.enriched), backgroundColor: SERIES_COLORS[1], borderRadius: 4 },
+        { label: "Emails", data: profiles.map(p => p.emails), backgroundColor: SERIES_COLORS[2], borderRadius: 4 }] },
+      options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { callback: (v) => fmt(v) } } } },
+    });
+  } catch (e) { $("d-running").textContent = "Couldn't load profiles: " + e.message; }
 }
 
-async function editSeller(id) {
-  try {
-    if (current && !editing) await release(current.seller_id);
-    const d = await api("/api/seller/" + encodeURIComponent(id));
-    editing = true;
-    showSeller(d.seller);
-  } catch (e) { msg(e.message, "err"); }
-}
-
-async function release(id) { try { await api("/api/release", { seller_id: id, name: me }); } catch {} }
-
-$("domain-form").addEventListener("submit", (e) => { e.preventDefault(); save(false); });
-$("domain-input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); save(true); }
+$("p-rows").addEventListener("change", async (e) => {
+  const el = e.target.closest("[data-toggle]");
+  if (!el) return;
+  const p = profiles.find(x => x.id == el.dataset.id);
+  try { await api(`/api/profiles/${p.id}`, "PUT", profileBody(p, { [el.dataset.toggle]: el.checked })); }
+  catch (err) { alert(err.message); }
+  loadProfiles();
 });
-$("notfound-btn").addEventListener("click", () => save(true));
-$("skip-btn").addEventListener("click", async () => {
-  if (!current) return;
-  if (editing) { loadNext(); return; }
-  try { const d = await api("/api/skip", { seller_id: current.seller_id, name: me }); setCounters(d.counters); } catch {}
-  loadNext();
+$("p-rows").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-act]");
+  if (!b) return;
+  const p = profiles.find(x => x.id == b.dataset.id);
+  try {
+    if (b.dataset.act === "run") { await api(`/api/profiles/${p.id}/run`, "POST"); }
+    if (b.dataset.act === "edit") { openForm(p); return; }
+    if (b.dataset.act === "delete") {
+      if (!confirm(`Delete the profile "${p.name}"?`)) return;
+      await api(`/api/profiles/${p.id}`, "DELETE");
+    }
+  } catch (err) { alert(err.message); }
+  loadProfiles();
 });
+
+function openForm(p) {
+  editingProfile = p || null;
+  const f = (p && p.filters) || { addressCountry: ["us"], buyBoxNewOwnershipRate_gte: 90, activeOnly: true };
+  $("p-form-title").textContent = p ? `Edit "${p.name}"` : "New profile";
+  $("f-name").value = p ? p.name : "";
+  $("f-notes").value = (p && p.notes) || "";
+  $("f-rfield").value = p ? p.rating_field : "ratingCount365";
+  $("f-rmin").value = p ? p.rating_min : 0;
+  $("f-rmax").value = p ? p.rating_max : 100;
+  $("f-bbmin").value = f.buyBoxNewOwnershipRate_gte ?? "";
+  $("f-bbmax").value = f.buyBoxNewOwnershipRate_lte ?? "";
+  $("f-sfmin").value = f.totalStorefrontAsins_gte ?? "";
+  $("f-sfmax").value = f.totalStorefrontAsins_lte ?? "";
+  $("f-country").value = f.addressCountry ? [].concat(f.addressCountry)[0] : "";
+  $("f-active").checked = !!f.activeOnly;
+  $("f-enabled").checked = p ? p.enabled : true;
+  $("f-funnel").checked = p ? p.send_to_funnel : true;
+  $("f-interval").value = p ? p.interval_days : 7;
+  const extra = {};
+  Object.keys(f).filter(k => !KNOWN.includes(k)).forEach(k => extra[k] = f[k]);
+  $("f-extra").value = Object.keys(extra).length ? JSON.stringify(extra, null, 2) : "";
+  $("f-msg").textContent = "";
+  $("p-form-card").classList.remove("hidden");
+  $("p-form-card").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("f-name").focus();
+}
+$("p-new").addEventListener("click", () => openForm(null));
+$("f-cancel").addEventListener("click", () => $("p-form-card").classList.add("hidden"));
+$("f-save").addEventListener("click", async () => {
+  const num = (id) => $(id).value === "" ? undefined : Number($(id).value);
+  let filters = {};
+  try { filters = $("f-extra").value.trim() ? JSON.parse($("f-extra").value) : {}; }
+  catch { $("f-msg").textContent = "The extra filters aren't valid JSON."; $("f-msg").className = "msg err"; return; }
+  const country = $("f-country").value.trim().toLowerCase();
+  if (country) filters.addressCountry = [country];
+  [["buyBoxNewOwnershipRate_gte", "f-bbmin"], ["buyBoxNewOwnershipRate_lte", "f-bbmax"],
+   ["totalStorefrontAsins_gte", "f-sfmin"], ["totalStorefrontAsins_lte", "f-sfmax"]].forEach(([k, id]) => {
+    if (num(id) !== undefined) filters[k] = num(id);
+  });
+  if ($("f-active").checked) filters.activeOnly = true;
+  const body = { name: $("f-name").value.trim(), notes: $("f-notes").value.trim() || null, filters,
+    rating_field: $("f-rfield").value, rating_min: num("f-rmin") ?? 0, rating_max: num("f-rmax") ?? 0,
+    enabled: $("f-enabled").checked, send_to_funnel: $("f-funnel").checked, interval_days: num("f-interval") ?? 7 };
+  try {
+    if (editingProfile) await api(`/api/profiles/${editingProfile.id}`, "PUT", body);
+    else await api("/api/profiles", "POST", body);
+    $("p-form-card").classList.add("hidden");
+    loadProfiles();
+  } catch (e) { $("f-msg").textContent = e.message; $("f-msg").className = "msg err"; }
+});
+
+// -------------------------------------------------------------------- sellers
+let sellersLoaded = false, sellerPage = 1, exportColumns = null;
+const STAGE_NAMES = { discovered: "Found", detailed: "Details", enriching: "Enriching", enriched: "Enriched",
+  no_products: "Skipped: no products", failed: "Skipped: failed", not_brand: "Skipped: not a brand", not_found: "Skipped: gone" };
+
+function sellerParams() {
+  const p = new URLSearchParams();
+  [["q", "s-q"], ["stage", "s-stage"], ["website", "s-website"], ["email", "s-email"], ["profile", "s-profile"],
+   ["funnel", "s-funnel"], ["discovered_from", "s-dfrom"], ["discovered_to", "s-dto"], ["enriched_from", "s-efrom"],
+   ["enriched_to", "s-eto"], ["sort", "s-sort"], ["dir", "s-dir"]].forEach(([k, id]) => { if ($(id).value) p.set(k, $(id).value); });
+  return p;
+}
+
+async function initSellers() {
+  sellersLoaded = true;
+  try {
+    const [d, c] = await Promise.all([api("/api/profiles"), api("/api/export/columns")]);
+    $("s-profile").innerHTML = `<option value="">Any</option>` + d.profiles.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    exportColumns = c;
+    $("x-cols").innerHTML = c.default.concat(c.extra).map(k =>
+      `<label><input type="checkbox" value="${esc(k)}" ${c.default.includes(k) ? "checked" : ""}> ${esc(k)}</label>`).join("");
+  } catch {}
+  loadSellers();
+}
+
+async function loadSellers() {
+  const p = sellerParams();
+  p.set("page", sellerPage);
+  p.set("per_page", $("s-per").value);
+  $("s-count").textContent = "Loading…";
+  try {
+    const d = await api("/api/sellers?" + p);
+    $("s-count").textContent = `${fmt(d.total)} sellers`;
+    $("s-page").textContent = `Page ${fmt(d.page)} of ${fmt(d.pages)}`;
+    $("s-prev").disabled = d.page <= 1;
+    $("s-next").disabled = d.page >= d.pages;
+    $("s-rows").innerHTML = d.rows.map(r => `<tr>
+        <td class="l"><a href="${esc(r.storefront_url || "https://www.amazon.com/sp?seller=" + r.seller_id)}" target="_blank" rel="noopener">${esc(r.seller_name || r.seller_id)}</a>
+          <div class="muted small">${esc(r.business_name || r.seller_id)}</div></td>
+        <td class="l">${esc(r.top_brand || "–")}</td>
+        <td class="l">${esc(STAGE_NAMES[r.status] || r.status)}${r.in_funnel ? "" : ' <span class="tag">collected only</span>'}</td>
+        <td class="l">${r.seller_domain ? `<a href="https://${esc(r.seller_domain)}" target="_blank" rel="noopener">${esc(r.seller_domain)}</a>` : `<span class="muted">${r.website_status === "no_match" ? "none found" : "–"}</span>`}</td>
+        <td class="l">${r.contact_email ? esc(r.contact_email) + `<div class="muted small">${esc(r.contact_role || "")}</div>` : `<span class="muted">${r.email_status ? "none" : "–"}</span>`}</td>
+        <td class="l">${esc(r.hero_keyword || "–")}</td>
+        <td class="l">${esc([r.competitor_1, r.competitor_2].filter(Boolean).join(", ") || "–")}</td>
+        <td>${fmt(r.ratings_365d)}</td><td>${fmt(r.best_monthly_sold)}</td><td class="l">${esc(r.state || "–")}</td>
+        <td class="l">${esc(r.source_profile || "–")}</td><td class="l">${day(r.discovered_at)}</td></tr>`).join("")
+      || `<tr><td class="l muted" colspan="12">No sellers match these filters</td></tr>`;
+  } catch (e) { $("s-count").textContent = "Couldn't load: " + e.message; }
+  updateExport();
+}
+
+let exportTimer = null;
+function exportParams() {
+  const p = sellerParams();
+  p.set("start", $("x-start").value || 1);
+  if ($("x-end").value) p.set("end", $("x-end").value);
+  if ($("x-empty").checked) p.set("exclude_empty", "1");
+  return p;
+}
+function updateExport() {
+  clearTimeout(exportTimer);
+  exportTimer = setTimeout(async () => {
+    const p = exportParams();
+    const pick = document.querySelector('input[name="x-cols"]:checked').value === "pick";
+    $("x-cols").classList.toggle("hidden", !pick);
+    if (pick) {
+      const cols = [...$("x-cols").querySelectorAll("input:checked")].map(i => i.value);
+      p.set("columns", cols.join(","));
+    }
+    $("x-go").href = "/export.csv?" + p;
+    try {
+      const c = await api("/api/export/count?" + p);
+      $("x-count").textContent = `This file: ${fmt(c.exporting)} sellers (${fmt(c.matching)} match the filters)`;
+    } catch (e) { $("x-count").textContent = e.message; }
+  }, 300);
+}
+["s-stage", "s-website", "s-email", "s-profile", "s-funnel", "s-dfrom", "s-dto", "s-efrom", "s-eto", "s-sort", "s-dir", "s-per"]
+  .forEach(id => $(id).addEventListener("change", () => { sellerPage = 1; loadSellers(); }));
+$("s-apply").addEventListener("click", () => { sellerPage = 1; loadSellers(); });
+$("s-q").addEventListener("keydown", (e) => { if (e.key === "Enter") { sellerPage = 1; loadSellers(); } });
+$("s-reset").addEventListener("click", () => {
+  ["s-q", "s-stage", "s-website", "s-email", "s-profile", "s-funnel", "s-dfrom", "s-dto", "s-efrom", "s-eto"].forEach(id => $(id).value = "");
+  $("s-sort").value = "discovered"; $("s-dir").value = "desc"; sellerPage = 1; loadSellers();
+});
+$("s-prev").addEventListener("click", () => { sellerPage = Math.max(1, sellerPage - 1); loadSellers(); });
+$("s-next").addEventListener("click", () => { sellerPage += 1; loadSellers(); });
+["x-start", "x-end", "x-empty"].forEach(id => $(id).addEventListener("input", updateExport));
+document.querySelectorAll('input[name="x-cols"]').forEach(i => i.addEventListener("change", updateExport));
+$("x-cols").addEventListener("change", updateExport);
+
+// ------------------------------------------------------------------ API usage
+const API_NAMES = { keepa: "Keepa", serper: "Serper", hunter: "Hunter", openai: "OpenAI (ChatGPT)" };
+async function loadUsage() {
+  try {
+    const u = await api("/api/usage");
+    $("u-cards").innerHTML = Object.keys(API_NAMES).map(k => {
+      const x = u[k], b = x.balance || {};
+      let bal = "Balance not reported by this API";
+      if (k === "keepa") bal = `<b>${fmt(b.tokens_left)}</b> tokens left · refill ${fmt(b.refill_per_min)}/min · ${fmt(b.lanes)} lanes`;
+      if (k === "hunter" && b.available !== undefined && b.available !== null)
+        bal = `<b>${fmt(b.available - b.used)}</b> searches left of ${fmt(b.available)} · ${esc(b.plan || "")}${b.reset_date ? " · resets " + esc(b.reset_date) : ""}`;
+      const okPct = x.calls_week ? Math.round(100 * x.ok_week / x.calls_week) : null;
+      return `<div class="card"><h2>${API_NAMES[k]}</h2><div class="small" style="margin-bottom:8px">${bal}</div>
+        <div class="kv"><div>Today</div><div>${fmt(x.today)} ${esc(x.unit)} · ${fmt(x.calls_today)} calls</div>
+        <div>Last 7 days</div><div>${fmt(x.week)} ${esc(x.unit)}</div>
+        <div>Last 30 days</div><div>${fmt(x.month)} ${esc(x.unit)}</div>
+        <div>Errors today</div><div>${fmt(x.errors_today)}</div>
+        <div>Success (7 days)</div><div>${okPct === null ? "–" : okPct + "%"}</div></div></div>`;
+    }).join("");
+    $("u-charts").innerHTML = Object.keys(API_NAMES).map(k => `<div><div class="small muted">${API_NAMES[k]} · ${esc(u[k].unit)} per day</div>
+      <div class="chart-box small"><canvas id="uc-${k}"></canvas></div></div>`).join("");
+    Object.keys(API_NAMES).forEach((k, i) => drawChart(`uc-${k}`, {
+      type: "bar",
+      data: { labels: u[k].daily.map(x => x.day.slice(5)), datasets: [{ data: u[k].daily.map(x => x.units), backgroundColor: SERIES_COLORS[i], borderRadius: 3 }] },
+      options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { callback: (v) => fmt(v) } } } },
+    }));
+  } catch (e) { $("u-cards").textContent = "Couldn't load usage: " + e.message; }
+}
+
+// ------------------------------------------------------------------- settings
+let settingsList = [];
+async function loadSettings() {
+  try {
+    settingsList = (await api("/api/settings")).settings;
+    $("set-rows").innerHTML = settingsList.map(s => {
+      let input;
+      if (s.type === "bool") input = `<label class="check"><input type="checkbox" data-key="${s.key}" ${s.value ? "checked" : ""}> On</label>`;
+      else if (s.type === "int") input = `<input class="search" style="min-width:0;width:120px" type="number" data-key="${s.key}" min="${s.min}" max="${s.max}" value="${esc(s.value)}">`;
+      else input = `<input class="search" style="min-width:0" data-key="${s.key}" value="${esc(s.value)}">`;
+      return `<div class="set-row"><div><b>${esc(s.label)}</b><div class="muted small">default: ${esc(String(s.default))}</div></div>
+        <div>${input}</div><div class="muted small">${esc(s.help)}</div></div>`;
+    }).join("");
+  } catch (e) { $("set-rows").textContent = "Couldn't load settings: " + e.message; }
+}
+$("set-save").addEventListener("click", async () => {
+  const changes = {};
+  $("set-rows").querySelectorAll("[data-key]").forEach(el => {
+    changes[el.dataset.key] = el.type === "checkbox" ? el.checked : el.type === "number" ? Number(el.value) : el.value;
+  });
+  try {
+    await api("/api/settings", "POST", changes);
+    $("set-msg").textContent = "Saved. The pipeline picks this up within a minute."; $("set-msg").className = "msg ok";
+    loadSettings();
+  } catch (e) { $("set-msg").textContent = e.message; $("set-msg").className = "msg err"; }
+});
+
 
 // ------------------------------------------------------------------ start
 showTab();
 loadStats();
 setInterval(() => { if (!document.hidden || lastHealth !== null) loadStats(); }, 30000);
+setInterval(() => { if (!document.hidden && (location.hash || "#dashboard") === "#dashboard") loadAnalytics(); }, 300000);
+setInterval(() => { if (!document.hidden && location.hash === "#discovery") loadProfiles(); }, 30000);
 </script>
 </body>
 </html>

@@ -98,7 +98,7 @@ class FakeHero:
 @pytest.fixture(autouse=True)
 def clean_db():
     db.init_schema()
-    db.execute("TRUNCATE sellers, keyword_cache, pipeline_state")
+    db.execute("TRUNCATE sellers, keyword_cache, pipeline_state, search_runs, search_profiles RESTART IDENTITY")
     yield
 
 
@@ -115,59 +115,11 @@ def test_competitors():
     assert find_competitors(results, ["mine"], 20) == ("Cutter", "Off!", 1)
 
 
-def test_discovery_splits_big_groups(monkeypatch):
-    monkeypatch.setattr(config, "RATINGS_365_MAX", 2)
-
-    def groups(sel):
-        r = sel["ratingCount365_gte"]
-        if r == 0:
-            if "trackedSince_gte" in sel:
-                return 6000
-            if sel.get("buyBoxNewOwnershipRate_lte") == 100:
-                return 12000
-            if "buyBoxNewOwnershipRate_lte" in sel:
-                return 300
-            return 15300
-        return 700 if r == 1 else 0
-
-    k = FakeKeepa(groups)
-    w = Worker(k, FakeHero())
-    for _ in range(500):
-        if not w.discovery_due():
-            break
-        w.step_discovery()
-    state = db.get_state("discovery")
-    assert state["status"] == "done"
-    n = db.query_one("SELECT count(*) AS n FROM sellers")["n"]
-    # rating 0: buybox 90..99 = 10*300, buybox 100 split by tracked into 2 x 6000; plus first-page IDs from parent groups
-    assert n >= 10 * 300 + 2 * 6000 + 700
-    assert state["capped"] == 0
-
-
-def test_discovery_falls_back_when_split_rejected(monkeypatch):
-    monkeypatch.setattr(config, "RATINGS_365_MAX", 0)
-    monkeypatch.setattr(config, "BUY_BOX_MIN", 100)  # no buybox split possible -> tracked split
-
-    k = FakeKeepa(lambda sel: 12000, reject_tracked=True)
-    w = Worker(k, FakeHero())
-    for _ in range(100):
-        if not w.discovery_due():
-            break
-        w.step_discovery()
-    state = db.get_state("discovery")
-    assert state["status"] == "done"
-    assert "tracked" in state["unsupported"]
-    assert db.query_one("SELECT count(*) AS n FROM sellers")["n"] == 10_000
-
-
 def test_details_and_enrichment_and_scheduler(monkeypatch):
     monkeypatch.setattr(config, "RATINGS_365_MAX", 0)
     k = FakeKeepa(lambda sel: 45)
     hero = FakeHero()
     w = Worker(k, hero)
-    from app.worker import filters_signature
-    db.set_state("discovery", {"status": "done", "finished_at": "2999-01-01T00:00:00+00:00", "buckets": [],
-                               "signature": filters_signature()})
     w.save_discovered([f"A{i}" for i in range(10)] + ["Z-7"], 3)
 
     for _ in range(40):
@@ -223,72 +175,30 @@ def test_web_endpoints():
     assert s["health"] == "green", s
     assert s["totals"]["enriched"] == 1 and s["processed_total"] == 1 and len(s["daily"]) == 15
 
-    a = client.get("/api/next", params={"name": "Ali"}).json()
-    b = client.get("/api/next", params={"name": "Bea"}).json()
-    assert a["seller"]["seller_id"] != b["seller"]["seller_id"]
-    assert a["seller"]["status"] == "enriched"  # enriched sellers first
-    again = client.get("/api/next", params={"name": "Ali"}).json()
-    assert again["seller"]["seller_id"] == a["seller"]["seller_id"]  # keeps own reservation
-
-    bad = client.post("/api/domain", json={"seller_id": a["seller"]["seller_id"], "name": "Ali", "domain": "amazon.com/shops/x"})
-    assert bad.status_code == 400
-    ok = client.post("/api/domain", json={"seller_id": a["seller"]["seller_id"], "name": "Ali",
-                                          "domain": "https://www.Example.com/shop?x=1"}).json()
-    assert ok["domain"] == "example.com" and ok["counters"]["you_today"] == 1
-    nf = client.post("/api/domain", json={"seller_id": b["seller"]["seller_id"], "name": "Bea", "not_found": True}).json()
-    assert nf["status"] == "not_found"
-    c = client.get("/api/next", params={"name": "Ali"}).json()
-    client.post("/api/skip", json={"seller_id": c["seller"]["seller_id"], "name": "Ali"})
-    assert client.get("/api/next", params={"name": "Ali"}).json()["seller"]["seller_id"] == c["seller"]["seller_id"]
-
-    csv_text = client.get("/export.csv", params={"scope": "domains"}).text
-    assert "example.com" in csv_text and csv_text.count("\n") == 2
+    # the manual Domain Finder is gone; its old link goes to the dashboard
+    assert client.get("/api/next", params={"name": "Ali"}).status_code in (404, 405)
+    assert client.get("/domains.html", follow_redirects=False).headers["location"] == "/"
+    csv_text = client.get("/export.csv", params={"scope": "enriched"}).text
+    assert csv_text.splitlines()[0].startswith("seller_id,status,seller_name") and csv_text.count("\n") == 2
     assert client.get("/").status_code == 200
     assert client.get("/health").json() == {"ok": True}
 
 
-def test_discovery_stops_when_split_filter_is_ignored(monkeypatch):
-    monkeypatch.setattr(config, "RATINGS_365_MAX", 0)
-    monkeypatch.setattr(config, "BUY_BOX_MIN", 100)
-    k = FakeKeepa(lambda sel: 12000)  # accepts trackedSince but ignores it
-    w = Worker(k, FakeHero())
-    for _ in range(100):
-        if not w.discovery_due():
-            break
-        w.step_discovery()
-    state = db.get_state("discovery")
-    assert state["status"] == "done" and "tracked" in state["unsupported"]
-    assert len([c for c in k.calls if c[0] == "sellerquery"]) <= 22  # 20 pages + 1 probe + finish
-
-
-def test_brand_check_and_filter_change_restarts_discovery(monkeypatch):
+def test_brand_check():
     assert is_brand({"sellerBrandStatistics": [{"brand": "Generic"}, {"brand": "Zed"}]})
     assert not is_brand({"sellerBrandStatistics": [{"brand": "Generic"}, {"brand": "unbranded"}]})
     assert is_brand({})  # no brand data: keep
-
-    monkeypatch.setattr(config, "RATINGS_365_MAX", 0)
-    k = FakeKeepa(lambda sel: 3)
-    w = Worker(k, FakeHero())
-    w.step_discovery(); w.step_discovery()
-    assert not w.discovery_due()
-    body = [c for c in k.calls if c[0] == "sellerquery"][0][2]
-    assert body["ratingCount365_lte"] == 0 and body["sort"] == [["ratingCount365", "desc"]]
-    monkeypatch.setitem(config.SELLER_FILTERS, "buyBoxNewOwnershipRate_gte", 85)
-    assert w.discovery_due()  # persona changed -> discovery runs again right away
 
 
 def test_parallel_lanes_process_each_seller_once(monkeypatch):
     import threading
     import time as _time
-    from app.worker import filters_signature
 
     monkeypatch.setattr(config, "WORKER_THREADS", 4)
     k = FakeKeepa(lambda sel: 0)
     k._lock_balance = threading.Lock()
     hero = FakeHero()
     w = Worker(k, hero)
-    db.set_state("discovery", {"status": "done", "finished_at": "2999-01-01T00:00:00+00:00", "buckets": [],
-                               "signature": filters_signature()})
     w.save_discovered([f"P{i}" for i in range(60)], 2)
     db.execute("INSERT INTO sellers (seller_id, status) VALUES ('STUCK', 'enriching')")  # left by a restart
 

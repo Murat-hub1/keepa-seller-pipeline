@@ -6,7 +6,8 @@ Dashboard + Domain Finder page. Runs 24/7 on Railway.
 
 ## Funnel order
 
-1. **Keepa**: discovery (Seller Finder) + seller details.
+1. **Keepa**: discovery with **search profiles** (saved Seller Finder filter combinations,
+   rotated automatically, `app/discovery.py`) + seller details.
 2. **Keepa**: enrichment, best-selling product (Product Finder + product data, ~14 tokens).
 3. **Serper**: website, only for enriched leads.
 4. **Hunter**: email (decision maker, else general inbox), only for enriched leads with a website.
@@ -128,3 +129,22 @@ Table Editor → views (rebuilt on every start, read-only):
 - `v_guide`: every value of each status column, what it means, how many sellers have it.
 - `v_leads`: all sellers with easy column names and plain-language stages.
 - `v_enriched_leads`, `v_leads_with_email`, `v_leads_need_website`: ready-made filters.
+
+## Search profiles (Discovery tab)
+
+- Each profile = Keepa filters (country, Buy Box %, storefront size, extra JSON filters)
+  + a ratings range (365-day or lifetime). Profiles take turns; "Run now" puts one next.
+- Groups over Keepa's 10,000-per-query cap are split: ratings range in halves, then single
+  Buy Box values, then tracking-date halves. Progress is saved in `search_runs.state`.
+- Sellers are unique by seller ID (primary key); each is credited to the first profile that
+  found it (`sellers.source_profile_id`). Per-profile counts show which filters find new sellers.
+- A profile with 0 new sellers in 3 runs in a row switches itself off.
+- "Funnel" off = sellers are only collected (`sellers.in_funnel = false`), not enriched.
+
+## Dashboard tabs
+
+Dashboard (funnel, charts, success rates, status per step), Discovery (profiles, runs),
+Sellers (search, filters, sorting, pagination, CSV export by range / filters / columns),
+API usage (Keepa + Hunter balances, daily usage of all four APIs), Settings (token split,
+website strictness, generic inboxes, ChatGPT scope and model; stored in `pipeline_state`).
+The manual Domain Finder was removed; its saved websites are kept.

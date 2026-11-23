@@ -14,17 +14,11 @@ import threading
 import time
 import traceback
 
-from app import config, db
-from app.keepa import KeepaError
+from app import config, db, discovery
 
 log = logging.getLogger("worker")
 
 GENERIC_BRANDS = {"", "generic", "unbranded", "unknown", "na", "n a", "none", "no brand", "nobrand"}
-KEEPA_EPOCH_MINUTES = 21_564_000
-
-
-def keepa_now_minutes():
-    return int(time.time() // 60) - KEEPA_EPOCH_MINUTES
 
 
 def norm_brand(value):
@@ -45,16 +39,6 @@ def details_batch(refill_rate):
     if config.DETAILS_BATCH:
         return max(1, min(config.DETAILS_BATCH, 100))
     return max(20, min(100, refill_rate or 20))
-
-
-def filters_signature():
-    """Changes whenever the persona filters change, which restarts discovery."""
-    return db.dumps({
-        "filters": config.SELLER_FILTERS,
-        "field": config.RATING_FIELD,
-        "range": [config.RATINGS_365_MIN, config.RATINGS_365_MAX],
-        "domain": config.KEEPA_DOMAIN,
-    })
 
 
 def is_brand(s):
@@ -195,11 +179,6 @@ class Worker:
         self.last_error = None
         self.last_error_at = None
         self.spent = {s: 0.0 for s in self.STAGES}
-        self.shares = {
-            "enrichment": max(config.SHARE_ENRICHMENT, 0),
-            "details": max(config.SHARE_DETAILS, 0),
-            "discovery": max(config.SHARE_DISCOVERY, 0),
-        }
         self.stop_event = threading.Event()
         self.keepa.stop_event = self.stop_event
         self._lock = threading.Lock()
@@ -249,13 +228,22 @@ class Worker:
         work = {}
         work["discovery"] = self.discovery_due()
         row = db.query_one(
-            """SELECT count(*) FILTER (WHERE status = 'discovered') AS discovered,
+            """SELECT count(*) FILTER (WHERE status = 'discovered' AND in_funnel) AS discovered,
                       count(*) FILTER (WHERE status = 'detailed')   AS detailed
                FROM sellers WHERE status IN ('discovered', 'detailed')"""
         )
         work["details"] = (row["discovered"] or 0) > 0
         work["enrichment"] = (row["detailed"] or 0) > 0
         return work
+
+    @property
+    def shares(self):
+        # Read each time: the split can be changed on the dashboard's Settings tab.
+        return {
+            "enrichment": max(config.SHARE_ENRICHMENT, 0),
+            "details": max(config.SHARE_DETAILS, 0),
+            "discovery": max(config.SHARE_DISCOVERY, 0),
+        }
 
     def pick_stage(self, work):
         busy = set(self.busy.values())
@@ -331,154 +319,20 @@ class Worker:
                     self.busy.pop(name, None)
 
     # ------------------------------------------------------------ discovery
+    # Search profiles and rotation live in app/discovery.py.
     def discovery_due(self):
-        state = db.get_state("discovery")
-        if not state:
-            return True
-        if state.get("signature") != filters_signature():
-            return True  # filters changed: run discovery again now
-        if state.get("status") == "running":
-            return True
-        finished = state.get("finished_at")
-        if not finished:
-            return True
-        finished = dt.datetime.fromisoformat(finished)
-        return dt.datetime.now(dt.timezone.utc) - finished > dt.timedelta(days=config.DISCOVERY_INTERVAL_DAYS)
-
-    def new_discovery_state(self, previous=None):
-        buckets = [
-            {"f": {f"{config.RATING_FIELD}_gte": r, f"{config.RATING_FIELD}_lte": r}, "page": 0, "level": "rating"}
-            for r in range(config.RATINGS_365_MIN, config.RATINGS_365_MAX + 1)
-        ]
-        return {
-            "status": "running",
-            "signature": filters_signature(),
-            "started_at": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "finished_at": None,
-            "buckets": buckets,
-            "found": 0,
-            "new": 0,
-            "unsupported": (previous or {}).get("unsupported", []),
-            "capped": 0,
-            "runs": (previous or {}).get("runs", 0),
-        }
-
-    def split_bucket(self, bucket, unsupported):
-        """Split a group with more than 10,000 sellers into smaller groups."""
-        f = bucket["f"]
-        level = bucket["level"]
-        children = []
-        if level == "rating" and "buybox" not in unsupported and config.BUY_BOX_MIN < 100:
-            for x in range(config.BUY_BOX_MIN, 101):
-                cf = dict(f, buyBoxNewOwnershipRate_gte=x, buyBoxNewOwnershipRate_lte=x)
-                children.append({"f": cf, "page": 0, "level": "buybox"})
-        elif level in ("rating", "buybox", "tracked") and "tracked" not in unsupported:
-            lo = f.get("trackedSince_gte", 0)
-            hi = f.get("trackedSince_lte", keepa_now_minutes())
-            if hi - lo > 24 * 60:  # don't split below one day
-                mid = (lo + hi) // 2
-                children.append({"f": dict(f, trackedSince_gte=lo, trackedSince_lte=mid), "page": 0, "level": "tracked"})
-                children.append({"f": dict(f, trackedSince_gte=mid + 1, trackedSince_lte=hi), "page": 0, "level": "tracked"})
-        for c in children:
-            c["parent"] = {"f": f, "level": level}
-        return children
-
-    def save_discovered(self, ids, rating_hint):
-        if not ids:
-            return 0
-        with db.pool().connection() as conn:
-            cur = conn.execute(
-                """INSERT INTO sellers (seller_id, ratings_365d)
-                   SELECT unnest(%s::text[]), %s
-                   ON CONFLICT (seller_id) DO NOTHING""",
-                (ids, rating_hint),
-            )
-            return cur.rowcount
+        return discovery.due()
 
     def step_discovery(self):
-        state = db.get_state("discovery")
-        if not state or state.get("status") != "running" or state.get("signature") != filters_signature():
-            state = self.new_discovery_state(state)
-            log.info("Discovery started")
-        if not state["buckets"]:
-            state["status"] = "done"
-            state["finished_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
-            state["runs"] = state.get("runs", 0) + 1
-            db.set_state("discovery", state)
-            log.info("Discovery finished: %s sellers seen, %s new", state["found"], state["new"])
-            return 0
+        return discovery.step(self.keepa)
 
-        bucket = state["buckets"][0]
-        per_page = config.DISCOVERY_PER_PAGE
-        selection = dict(config.SELLER_FILTERS)
-        selection.update(bucket["f"])
-        selection["sort"] = [[config.RATING_FIELD, "desc"]]
-        selection["perPage"] = per_page
-        selection["page"] = bucket["page"]
-        cost = 10 + math.ceil(per_page / 100)
-
-        try:
-            data, spent = self.keepa.seller_finder(selection, cost=cost)
-        except KeepaError as exc:
-            if exc.status == 400 and bucket.get("parent"):
-                # Keepa didn't accept a split filter: page through the parent instead.
-                kind = bucket["level"]
-                log.warning("Keepa rejected the %s split (%s); paging the parent group instead", kind, exc.message)
-                state["unsupported"] = sorted(set(state.get("unsupported", [])) | {kind})
-                parent = bucket["parent"]
-                state["buckets"] = [b for b in state["buckets"] if b.get("parent") != parent]
-                state["buckets"].insert(0, {"f": parent["f"], "page": 1, "level": parent["level"], "nosplit": True})
-                db.set_state("discovery", state)
-                return 10
-            raise
-
-        ids = data.get("sellerIdList") or []
-        total = data.get("totalResults", len(ids)) or 0
-        kind = bucket["level"]
-        if bucket.get("parent") and bucket["page"] == 0 and kind not in state.setdefault("verified", []):
-            if total >= bucket.get("ptotal", 0) > 0:
-                # The split filter made no difference, so Keepa is ignoring it.
-                # Stop splitting this way (it would only burn tokens) and page the parent instead.
-                log.warning("The %s split had no effect; paging the parent group instead", kind)
-                state["unsupported"] = sorted(set(state.get("unsupported", [])) | {kind})
-                parent = bucket["parent"]
-                state["buckets"] = [b for b in state["buckets"] if b.get("parent") != parent]
-                state["buckets"].insert(0, {"f": parent["f"], "page": 1, "level": parent["level"], "nosplit": True})
-                db.set_state("discovery", state)
-                return spent
-            state["verified"].append(kind)
-        rating = bucket["f"].get(f"{config.RATING_FIELD}_gte")
-        new = self.save_discovered(ids, rating)
-        state["found"] += len(ids)
-        state["new"] += new
-        log.info("Discovery %s page %s: %s IDs (%s new), group total %s",
-                 _describe(bucket["f"]), bucket["page"], len(ids), new, total)
-
-        state["buckets"].pop(0)
-        if bucket["page"] == 0 and total > config.KEEPA_RESULT_CAP and not bucket.get("nosplit"):
-            children = self.split_bucket(bucket, state.get("unsupported", []))
-            if len(state["buckets"]) > 5000:
-                children = []  # safety valve against runaway splitting
-            for c in children:
-                c["ptotal"] = total
-            if children:
-                state["buckets"][0:0] = children
-                db.set_state("discovery", state)
-                return spent
-            state["capped"] = state.get("capped", 0) + (total - config.KEEPA_RESULT_CAP)
-            log.warning("Group %s has %s sellers; Keepa caps at %s and it can't be split further",
-                        _describe(bucket["f"]), total, config.KEEPA_RESULT_CAP)
-        pages = math.ceil(min(total, config.KEEPA_RESULT_CAP) / per_page)
-        if bucket["page"] + 1 < pages and ids:
-            nxt = dict(bucket, page=bucket["page"] + 1)
-            state["buckets"].insert(0, nxt)
-        db.set_state("discovery", state)
-        return spent
+    def save_discovered(self, ids, rating_hint):
+        return discovery.save_sellers(ids, None, rating_hint)
 
     # ------------------------------------------------------------ details
     def step_details(self):
         rows = db.query(
-            """SELECT seller_id FROM sellers WHERE status = 'discovered'
+            """SELECT seller_id FROM sellers WHERE status = 'discovered' AND in_funnel
                ORDER BY ratings_365d DESC NULLS LAST, discovered_at
                LIMIT %s""",
             (details_batch(self.keepa.refill_rate),),
@@ -604,15 +458,3 @@ class Worker:
         except Exception as exc:
             exc.spent = spent
             raise
-
-
-def _describe(f):
-    parts = []
-    key = f"{config.RATING_FIELD}_gte"
-    if key in f:
-        parts.append(f"ratings365={f[key]}")
-    if "buyBoxNewOwnershipRate_gte" in f and "buyBoxNewOwnershipRate_lte" in f:
-        parts.append(f"buybox={f['buyBoxNewOwnershipRate_gte']}")
-    if "trackedSince_gte" in f:
-        parts.append(f"tracked={f['trackedSince_gte']}-{f['trackedSince_lte']}")
-    return "[" + " ".join(parts) + "]"

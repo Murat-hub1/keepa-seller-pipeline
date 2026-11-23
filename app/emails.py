@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
-from app import config, db
+from app import config, db, usage
 
 log = logging.getLogger("emails")
 
@@ -124,6 +124,7 @@ class Hunter:
                     if emails:
                         with self._lock:
                             self.calls += 1
+                    usage.record("hunter", 1 if emails else 0)
                     return {
                         "emails": [
                             {k: e.get(k) for k in ("value", "type", "confidence", "first_name", "last_name",

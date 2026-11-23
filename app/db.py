@@ -103,6 +103,63 @@ ALTER TABLE sellers ADD COLUMN IF NOT EXISTS ai_at       timestamptz;
 ALTER TABLE sellers ADD COLUMN IF NOT EXISTS ai_attempts int NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS sellers_ai_status_idx ON sellers (ai_status);
 
+-- Search profiles: saved Keepa filter combinations, rotated automatically (app/discovery.py)
+CREATE TABLE IF NOT EXISTS search_profiles (
+    id               serial PRIMARY KEY,
+    name             text NOT NULL UNIQUE,
+    notes            text,
+    filters          jsonb NOT NULL DEFAULT '{}'::jsonb,
+    rating_field     text NOT NULL DEFAULT 'ratingCount365',
+    rating_min       int NOT NULL DEFAULT 0,
+    rating_max       int NOT NULL DEFAULT 100,
+    enabled          boolean NOT NULL DEFAULT true,
+    send_to_funnel   boolean NOT NULL DEFAULT true,
+    interval_days    int NOT NULL DEFAULT 7,
+    run_requested    boolean NOT NULL DEFAULT false,
+    status           text NOT NULL DEFAULT 'idle',
+    last_error       text,
+    last_run_at      timestamptz,
+    last_finished_at timestamptz,
+    runs             int NOT NULL DEFAULT 0,
+    last_found       int NOT NULL DEFAULT 0,
+    last_new         int NOT NULL DEFAULT 0,
+    total_new        int NOT NULL DEFAULT 0,
+    consecutive_zero int NOT NULL DEFAULT 0,
+    created_at       timestamptz NOT NULL DEFAULT now(),
+    updated_at       timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS search_runs (
+    id          serial PRIMARY KEY,
+    profile_id  int REFERENCES search_profiles(id) ON DELETE SET NULL,
+    status      text NOT NULL DEFAULT 'running',
+    started_at  timestamptz NOT NULL DEFAULT now(),
+    finished_at timestamptz,
+    found       int NOT NULL DEFAULT 0,
+    new         int NOT NULL DEFAULT 0,
+    tokens      int NOT NULL DEFAULT 0,
+    queries     int NOT NULL DEFAULT 0,
+    error       text,
+    state       jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+CREATE INDEX IF NOT EXISTS search_runs_status_idx ON search_runs (status);
+
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS source_profile_id int;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS source_run_id     int;
+ALTER TABLE sellers ADD COLUMN IF NOT EXISTS in_funnel         boolean NOT NULL DEFAULT true;
+CREATE INDEX IF NOT EXISTS sellers_source_profile_idx ON sellers (source_profile_id);
+
+-- API usage per day (app/usage.py)
+CREATE TABLE IF NOT EXISTS api_usage (
+    day    date NOT NULL,
+    api    text NOT NULL,
+    calls  int NOT NULL DEFAULT 0,
+    units  bigint NOT NULL DEFAULT 0,
+    ok     int NOT NULL DEFAULT 0,
+    errors int NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, api)
+);
+
 CREATE TABLE IF NOT EXISTS hunter_cache (
     domain     text PRIMARY KEY,
     results    jsonb NOT NULL,
@@ -136,6 +193,9 @@ ALTER TABLE keyword_cache  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE serper_cache   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE hunter_cache   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE pipeline_state ENABLE ROW LEVEL SECURITY;
+ALTER TABLE search_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE search_runs     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE api_usage       ENABLE ROW LEVEL SECURITY;
 """
 
 
